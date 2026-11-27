@@ -118,10 +118,7 @@ function makeFetch(options: { clean?: boolean; failStatus?: number } = {}): {
     if (options.failStatus !== undefined)
       return jsonResponse({ detail: 'denied' }, options.failStatus);
     const url = new URL(String(input));
-    if (
-      url.pathname === '/api/v1/environments/' &&
-      url.searchParams.get('project') !== '42'
-    ) {
+    if (url.pathname === '/api/v1/environments/' && url.searchParams.get('project') !== '42') {
       return jsonResponse({ detail: 'Invalid or missing value for project parameter.' }, 400);
     }
     const body = responses[url.pathname];
@@ -309,9 +306,7 @@ describe('flagdoctor init', () => {
         env: {},
       });
       expect(code).toBe(0);
-      expect(await readFile(path.join(dir, 'flagdoctor.yaml'), 'utf8')).toContain(
-        'environments:',
-      );
+      expect(await readFile(path.join(dir, 'flagdoctor.yaml'), 'utf8')).toContain('environments:');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

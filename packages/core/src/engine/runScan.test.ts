@@ -43,10 +43,7 @@ function makeFetch(failStatus?: number): FetchLike {
   return async (input) => {
     if (failStatus !== undefined) return jsonResponse({ detail: 'denied' }, failStatus);
     const url = new URL(String(input));
-    if (
-      url.pathname === '/api/v1/environments/' &&
-      url.searchParams.get('project') !== '42'
-    ) {
+    if (url.pathname === '/api/v1/environments/' && url.searchParams.get('project') !== '42') {
       return jsonResponse({ detail: 'Invalid or missing value for project parameter.' }, 400);
     }
     const body = responses[url.pathname];
