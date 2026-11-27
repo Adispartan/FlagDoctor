@@ -7,6 +7,7 @@ import React from 'react';
 import { render, Text } from 'ink';
 import {
   errorMessage,
+  loadEnvFile,
   loadFlagdoctorConfig,
   LocalProvider,
   formatJsonReport,
@@ -17,6 +18,12 @@ import {
   type FetchLike,
   type FlagdoctorConfig,
 } from '@flagdoctor/core';
+import {
+  createTerminalPrompt,
+  isInteractiveSetup,
+  runSetupWizard,
+  SetupAbortedError,
+} from './setup.js';
 
 /** Descriptor for the implemented Phase 1C CLI. */
 export const CLI_PHASE = 'phase-1c' as const;
@@ -52,6 +59,7 @@ export interface CliDependencies {
 interface InitOptions {
   config?: string;
   force?: boolean;
+  ci?: boolean;
 }
 
 interface ScanOptions {
@@ -91,9 +99,10 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
 
   program
     .command('init')
-    .description('Create a safe starter flagdoctor.yaml without secrets')
+    .description('Guided setup; with --ci, write a safe starter config without prompts')
     .option('-c, --config <path>', 'configuration file path', 'flagdoctor.yaml')
     .option('-f, --force', 'overwrite an existing configuration file')
+    .option('--ci', 'write a starter config without interactive prompts')
     .action(async (options: InitOptions) => {
       const target = path.resolve(cwd, options.config ?? 'flagdoctor.yaml');
       if (!options.force) {
@@ -106,6 +115,28 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
           // A missing file is expected.
         }
       }
+
+      if (isInteractiveSetup(options.ci === true ? true : dependencies.plain, process.stdin)) {
+        try {
+          exitCode = await runSetupWizard(options, {
+            stdout,
+            stderr,
+            cwd,
+            env,
+            input: process.stdin,
+            fetchImpl: dependencies.fetchImpl,
+          });
+        } catch (error) {
+          if (error instanceof SetupAbortedError) {
+            stderr('Setup cancelled.\n');
+            exitCode = 2;
+            return;
+          }
+          throw error;
+        }
+        return;
+      }
+
       await writeFile(target, INIT_YAML, 'utf8');
       stdout(
         `Created ${path.relative(cwd, target)}\n` +
@@ -130,8 +161,48 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
         return;
       }
 
+      await loadEnvFile(path.resolve(cwd, '.env'), env);
+      const configPath = path.resolve(cwd, options.config ?? 'flagdoctor.yaml');
+
+      if (isInteractiveSetup(options.ci === true ? true : dependencies.plain, process.stdin)) {
+        let configExists = true;
+        try {
+          await access(configPath);
+        } catch {
+          configExists = false;
+        }
+        if (!configExists) {
+          try {
+            const answer = await createTerminalPrompt(process.stdin, { write: stdout })(
+              `No configuration at ${path.relative(cwd, configPath)}. Run guided setup now? [Y/n]: `,
+              { default: 'Y' },
+            );
+            if (answer.toLowerCase() !== 'n' && answer.toLowerCase() !== 'no') {
+              exitCode = await runSetupWizard(
+                {},
+                {
+                  stdout,
+                  stderr,
+                  cwd,
+                  env,
+                  input: process.stdin,
+                  fetchImpl: dependencies.fetchImpl,
+                },
+              );
+              if (exitCode !== 0) return;
+            }
+          } catch (error) {
+            if (error instanceof SetupAbortedError) {
+              stderr('Setup cancelled.\n');
+              exitCode = 2;
+              return;
+            }
+            throw error;
+          }
+        }
+      }
+
       try {
-        const configPath = path.resolve(cwd, options.config ?? 'flagdoctor.yaml');
         const config = await loadFlagdoctorConfig(configPath);
         const environmentKey = resolveEnvironmentKey(config, options.env);
         const token = readTokenFromEnv(env);

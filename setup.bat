@@ -13,7 +13,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [1/2] Installing all npm workspace dependencies...
+echo [1/3] Installing all npm workspace dependencies...
 call npm install
 if errorlevel 1 (
   echo [ERROR] npm install failed.
@@ -21,7 +21,7 @@ if errorlevel 1 (
 )
 echo       Dependencies installed.
 
-echo [2/2] Preparing .env...
+echo [2/3] Preparing .env...
 if not exist ".env.example" (
   echo [WARN] .env.example not found; skipping .env creation.
 ) else if exist ".env" (
@@ -36,5 +36,17 @@ if not exist ".env.example" (
 )
 
 echo.
-echo Setup complete. You can now run run.bat.
+echo [3/3] Running guided configuration...
+if exist "flagdoctor.yaml" (
+  echo       flagdoctor.yaml already exists; skipping guided setup.
+) else (
+  call npm run flagdoctor -- init
+  if errorlevel 1 (
+    echo [ERROR] Guided setup did not complete. Run "run.bat init" to try again.
+    exit /b 1
+  )
+)
+
+echo.
+echo Setup complete. Next: run.bat scan --env development
 exit /b 0

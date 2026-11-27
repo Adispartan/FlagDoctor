@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -117,8 +117,14 @@ function makeFetch(options: { clean?: boolean; failStatus?: number } = {}): {
     authorizations.push(header);
     if (options.failStatus !== undefined)
       return jsonResponse({ detail: 'denied' }, options.failStatus);
-    const pathname = new URL(String(input)).pathname;
-    const body = responses[pathname];
+    const url = new URL(String(input));
+    if (
+      url.pathname === '/api/v1/environments/' &&
+      url.searchParams.get('project') !== '42'
+    ) {
+      return jsonResponse({ detail: 'Invalid or missing value for project parameter.' }, 400);
+    }
+    const body = responses[url.pathname];
     return body === undefined ? jsonResponse({ detail: 'Not found' }, 404) : jsonResponse(body);
   };
 
@@ -287,6 +293,66 @@ describe('flagdoctor init', () => {
         }),
       ).toBe(2);
       expect(overwrite.err()).toContain('already exists');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes a starter config non-interactively with --ci', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'flagdoctor-init-ci-'));
+    try {
+      const output = capture();
+      const code = await runCli(['init', '--ci'], {
+        stdout: output.stdout,
+        stderr: output.stderr,
+        cwd: dir,
+        env: {},
+      });
+      expect(code).toBe(0);
+      expect(await readFile(path.join(dir, 'flagdoctor.yaml'), 'utf8')).toContain(
+        'environments:',
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('flagdoctor scan with a local .env file', () => {
+  it('loads FLAGSMITH_TOKEN from the workspace .env', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'flagdoctor-dotenv-'));
+    try {
+      await writeFile(
+        path.join(dir, 'flagdoctor.yaml'),
+        [
+          'version: 1',
+          'repository:',
+          `  root: ${JSON.stringify(fixtureRoot)}`,
+          'flagsmith:',
+          '  baseUrl: https://api.flagsmith.com/api/v1',
+          '  project: 42',
+          '  environments:',
+          '    production: Production',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await writeFile(path.join(dir, '.env'), 'FLAGSMITH_TOKEN=env-file-token\n', 'utf8');
+
+      const output = capture();
+      const { fetchImpl, authorizations } = makeFetch();
+      const code = await runCli(['scan', '--env', 'production', '--format', 'json'], {
+        stdout: output.stdout,
+        stderr: output.stderr,
+        cwd: dir,
+        env: {},
+        fetchImpl,
+        plain: true,
+      });
+
+      expect(code).toBe(1);
+      expect(authorizations).toContain('Api-Key env-file-token');
+      expect(output.out()).not.toContain('env-file-token');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

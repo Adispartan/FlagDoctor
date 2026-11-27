@@ -27,8 +27,21 @@ export {
   loadFlagdoctorConfig,
   parseFlagdoctorConfig,
 } from './config/loadConfig.js';
+export { loadEnvFile, upsertEnvVar } from './config/env.js';
+export { formatFlagdoctorConfig } from './config/formatConfig.js';
 
-export { findingSchema, scanReportSchema } from '@flagdoctor/shared-types';
+export { FlagsmithDiscovery } from './flagsmith/discovery.js';
+export type {
+  FlagsmithDiscoveryOptions,
+  FlagsmithEnvironmentOption,
+  FlagsmithProjectOption,
+} from './flagsmith/discovery.js';
+
+export {
+  DEFAULT_FLAGSMITH_BASE_URL,
+  findingSchema,
+  scanReportSchema,
+} from '@flagdoctor/shared-types';
 export type {
   Finding,
   FlagdoctorConfig,
