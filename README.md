@@ -93,3 +93,5 @@ Flagsmith Organisation API tokens are secrets. They must remain server-side/loca
 - `docs/ROADMAP.md` — delivery phases.
 - `docs/DECISIONS.md` — important engineering decisions.
 - `docs/phases/PHASE_0_FOUNDATION.md` — Phase 0 acceptance criteria.
+- `docs/phases/PHASE_1_CLI_MVP.md` — Phase 1 CLI MVP specification.
+- `prompts/` — phase implementation prompts (1A complete; 1B and 1C planned).
