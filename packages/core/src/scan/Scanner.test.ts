@@ -190,6 +190,60 @@ describe('scanSources — Java receiver hardening', () => {
   });
 });
 
+describe('scanSources — Java import and scope hardening', () => {
+  it('resolves injected Flags instances when only Flags is imported', async () => {
+    const result = await scanSources({
+      provider: new LocalProvider({ root: fixturePath('java'), include: ['OnlyFlagsImport.java'] }),
+    });
+    expect(new Set(result.references.map((reference) => reference.flagName))).toEqual(
+      new Set(['only_flags_import_flag', 'only_flags_value_flag']),
+    );
+    expect(result.references.every((reference) => reference.sdk === 'flagsmith-java-client')).toBe(
+      true,
+    );
+  });
+
+  it('resolves client factory chains and assignments when only FlagsmithClient is imported', async () => {
+    const result = await scanSources({
+      provider: new LocalProvider({
+        root: fixturePath('java'),
+        include: ['OnlyClientImport.java'],
+      }),
+    });
+    expect(new Set(result.references.map((reference) => reference.flagName))).toEqual(
+      new Set(['only_client_chain_flag', 'only_client_assigned_flag']),
+    );
+  });
+
+  it('keeps explicitly registered wrappers independent of SDK imports', async () => {
+    const result = await scanSources({
+      provider: new LocalProvider({ root: fixturePath('java'), include: ['NoSdkImport.java'] }),
+      wrappers: [
+        {
+          name: 'isFeatureEnabled',
+          argumentIndex: 0,
+          expectedType: 'boolean',
+          sdk: 'custom-wrapper',
+        },
+      ],
+    });
+    expect(result.references).toHaveLength(2);
+    expect(result.references.every((reference) => reference.sdk === 'custom-wrapper')).toBe(true);
+  });
+
+  it('resolves fields, parameters and locals by lexical scope, never by name alone', async () => {
+    const result = await scanSources({
+      provider: new LocalProvider({ root: fixturePath('java'), include: ['ScopeShadowing.java'] }),
+    });
+    expect(new Set(result.references.map((reference) => reference.flagName))).toEqual(
+      new Set(['field_flag', 'scoped_real_flag', 'client_a_flag']),
+    );
+    for (const rejected of ['scoped_unrelated_flag', 'shadowed_field_flag', 'client_b_flag']) {
+      expect(result.references.some((reference) => reference.flagName === rejected)).toBe(false);
+    }
+  });
+});
+
 describe('scanSources — safety and diagnostics', () => {
   it('reports malformed files as diagnostics without aborting the scan', async () => {
     const result = await scanSources({

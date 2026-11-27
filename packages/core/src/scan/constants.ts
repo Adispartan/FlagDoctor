@@ -31,6 +31,18 @@ function outerScope(node: Node): Node | null {
   return null;
 }
 
+/** Innermost scope first, then each enclosing scope up to the program. */
+export function scopeChain(node: Node): Node[] {
+  const scopes: Node[] = [];
+  let scope: Node | null = nearestScope(node);
+  while (scope) {
+    scopes.push(scope);
+    if (scope.type === 'program') break;
+    scope = outerScope(scope);
+  }
+  return scopes;
+}
+
 /** Only plain quoted strings without escapes are treated as statically known. */
 export function literalString(input: Node | null): string | null {
   if (!input) return null;
@@ -141,8 +153,7 @@ export function resolveName(node: Node, table: ConstantTable): ResolvedName | nu
   }
   if (node.type !== 'identifier') return null;
 
-  let scope: Node | null = nearestScope(node);
-  while (scope) {
+  for (const scope of scopeChain(node)) {
     const scoped = table.get(scope.id);
     if (scoped?.has(node.text)) {
       const found = scoped.get(node.text);
@@ -150,8 +161,6 @@ export function resolveName(node: Node, table: ConstantTable): ResolvedName | nu
         ? null
         : { value: found, resolution: 'constant' };
     }
-    if (scope.type === 'program') break;
-    scope = outerScope(scope);
   }
   return null;
 }
