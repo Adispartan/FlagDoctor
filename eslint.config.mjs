@@ -9,6 +9,7 @@ export default tseslint.config(
       'package-lock.json',
       'docs/**',
       'prompts/**',
+      'packages/core/test/fixtures/**',
     ],
   },
   ...tseslint.configs.recommended,

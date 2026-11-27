@@ -20,8 +20,8 @@ Goal: make the core useful from a developer's terminal without requiring the das
 
 Sub-phase status:
 - Phase 1A — local source provider, Flagsmith adapter, normalized snapshots and safe config: **complete**.
-- Phase 1B — hybrid scanner with Tree-sitter JavaScript/TypeScript and Java extractors: **next**.
-- Phase 1C — deterministic rules, reports and usable CLI commands: planned.
+- Phase 1B — hybrid scanner with Tree-sitter JavaScript/TypeScript and Java extractors: **complete**.
+- Phase 1C — deterministic rules, reports and usable CLI commands: **next**.
 
 Deliverables:
 - Local filesystem `SourceProvider` that respects `.gitignore` and configured exclusions.

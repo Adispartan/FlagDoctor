@@ -5,3 +5,4 @@ package-lock.json
 docs/
 prompts/
 CLAUDE.md
+packages/core/test/fixtures/

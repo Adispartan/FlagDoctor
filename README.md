@@ -34,7 +34,9 @@ The CLI, dashboard and CI must share the same core engine. See `docs/ARCHITECTUR
 
 Phase 0 (Project Foundation) is complete: the npm workspace, strict shared TypeScript configuration, thin package scaffolds, foundational shared contracts, quality tooling and safe environment conventions are in place. See `docs/ROADMAP.md` and `docs/phases/PHASE_0_FOUNDATION.md`.
 
-Phase 1A (local source provider + Flagsmith snapshot foundation) is also complete: `@flagdoctor/core` provides a read-only `LocalProvider` and a Flagsmith Management API adapter that returns normalized snapshots. Scanner, diagnostic rules, CLI commands and dashboard features remain out of scope until later Phase 1 prompts.
+Phase 1A (local source provider + Flagsmith snapshot foundation) is complete: `@flagdoctor/core` provides a read-only `LocalProvider` and a Flagsmith Management API adapter that returns normalized snapshots.
+
+Phase 1B (static scanner) is complete: `@flagdoctor/core` exposes `scanSources()`, a keyword prefilter plus Tree-sitter AST extractors for JavaScript/TypeScript and Java, producing canonical `FlagReference` records. Diagnostic rules, CLI commands and dashboard features remain out of scope until Phase 1C.
 
 ## Prerequisites
 
@@ -79,6 +81,13 @@ Each package retains its Phase 0 smoke test. Framework dependencies (React, Fast
 - `FlagsmithAdapter` reads only Management API GET routes (`/projects/`, `/environments/`, `/projects/{id}/features/`, `/environments/{api_key}/featurestates/`) and normalizes them into `FlagSnapshot`.
 - `flagdoctor.yaml` accepts only `repository.root/include/exclude` and `flagsmith.baseUrl/project/environment`. Secret-looking keys are rejected; supply the Organisation API token through `FLAGSMITH_TOKEN` in the environment only.
 - Raw API DTOs stay private to the adapter. Errors are typed and token values are redacted from messages and serialized errors.
+
+## Phase 1B scanner
+
+- `scanSources({ provider })` lists files through a `SourceProvider`, skips irrelevant files with a text prefilter, then uses Tree-sitter AST extractors as the only source of flag references.
+- Supported calls: Flagsmith JS `hasFeature`/`getValue` and Java `Flags.isFeatureEnabled`/`getFeatureValue`/`getFlag`. Only calls on verified SDK receivers are accepted; wrappers can be registered explicitly.
+- Literal and same-file scope-safe constants resolve to names; anything else becomes `flagName: null`, `resolution: 'dynamic'`.
+- `FlagReference` is the canonical shared contract in `@flagdoctor/shared-types`. Parse/read errors become per-file `ScanDiagnostic` entries and never abort the rest of the scan.
 
 ## Security note
 

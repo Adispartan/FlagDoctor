@@ -20,6 +20,37 @@ export type ReferenceResolution = z.infer<typeof referenceResolutionSchema>;
 export const findingOriginSchema = z.enum(['ast', 'llm', 'snapshot']);
 export type FindingOrigin = z.infer<typeof findingOriginSchema>;
 
+/**
+ * Canonical static reference to a Flagsmith feature.
+ * `line` and `column` are 1-based; the position points at the name argument.
+ */
+export const flagReferenceSchema = z.object({
+  flagName: z.string().nullable(),
+  resolution: referenceResolutionSchema,
+  expectedType: expectedTypeSchema,
+  repository: z.string().nullable(),
+  filePath: z.string().min(1),
+  line: z.number().int().positive(),
+  column: z.number().int().positive(),
+  sdk: z.string().min(1),
+  method: z.string().min(1),
+  snippet: z.string(),
+  commit: z.string().nullable(),
+});
+export type FlagReference = z.infer<typeof flagReferenceSchema>;
+
+/** Explicitly registered wrapper call used by the scanner (no LLM resolution). */
+export const wrapperDefinitionSchema = z
+  .object({
+    name: z.string().min(1),
+    argumentIndex: z.number().int().nonnegative(),
+    expectedType: expectedTypeSchema,
+    sdk: z.string().min(1).default('registered-wrapper'),
+  })
+  .strict();
+export type WrapperDefinition = z.infer<typeof wrapperDefinitionSchema>;
+export type WrapperDefinitionInput = z.input<typeof wrapperDefinitionSchema>;
+
 /** Default hosted Flagsmith Management API prefix (API routes live under /api/v1). */
 export const DEFAULT_FLAGSMITH_BASE_URL = 'https://api.flagsmith.com/api/v1';
 

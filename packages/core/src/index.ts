@@ -9,6 +9,12 @@ export type { SourceFile, SourceProvider } from './source/SourceProvider.js';
 export { LocalProvider } from './source/LocalProvider.js';
 export { createIgnoreMatcher, toPosixPath } from './source/gitignore.js';
 
+export { scanSources } from './scan/Scanner.js';
+export type { ScannerOptions } from './scan/Scanner.js';
+export { languageForFile, passesPrefilter } from './scan/prefilter.js';
+export { parseSource } from './scan/parser.js';
+export type { ScanDiagnostic, ScanLanguage, ScanResult } from './scan/types.js';
+
 export { FlagsmithAdapter } from './flagsmith/FlagsmithAdapter.js';
 export type { FlagsmithAdapterOptions } from './flagsmith/FlagsmithAdapter.js';
 export { FlagsmithHttpClient, normalizeBaseUrl, readTokenFromEnv } from './flagsmith/client.js';

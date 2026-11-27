@@ -3,11 +3,13 @@ import {
   confidenceSchema,
   expectedTypeSchema,
   findingOriginSchema,
+  flagReferenceSchema,
   flagSnapshotSchema,
   flagdoctorConfigSchema,
   referenceResolutionSchema,
   severitySchema,
   sourceProviderOptionsSchema,
+  wrapperDefinitionSchema,
 } from '@flagdoctor/shared-types';
 
 describe('foundational shared contracts', () => {
@@ -36,6 +38,55 @@ describe('foundational shared contracts', () => {
   it('accepts each documented finding origin', () => {
     expect(findingOriginSchema.options).toEqual(['ast', 'llm', 'snapshot']);
     expect(findingOriginSchema.safeParse('runtime').success).toBe(false);
+  });
+});
+
+describe('canonical scanner contracts', () => {
+  const reference = {
+    flagName: 'new_checkout',
+    resolution: 'literal',
+    expectedType: 'boolean',
+    repository: null,
+    filePath: 'src/app.ts',
+    line: 4,
+    column: 24,
+    sdk: 'flagsmith-js-client',
+    method: 'hasFeature',
+    snippet: 'flagsmith.hasFeature("new_checkout")',
+    commit: null,
+  };
+
+  it('accepts a resolved reference and a dynamic reference', () => {
+    expect(flagReferenceSchema.safeParse(reference).success).toBe(true);
+    expect(
+      flagReferenceSchema.safeParse({ ...reference, flagName: null, resolution: 'dynamic' })
+        .success,
+    ).toBe(true);
+  });
+
+  it('rejects a reference with an invalid resolution or non-positive line', () => {
+    expect(flagReferenceSchema.safeParse({ ...reference, resolution: 'guessed' }).success).toBe(
+      false,
+    );
+    expect(flagReferenceSchema.safeParse({ ...reference, line: 0 }).success).toBe(false);
+  });
+
+  it('validates wrapper definitions without accepting secrets', () => {
+    expect(
+      wrapperDefinitionSchema.parse({
+        name: 'isEnabled',
+        argumentIndex: 0,
+        expectedType: 'boolean',
+      }),
+    ).toMatchObject({ sdk: 'registered-wrapper' });
+    expect(
+      wrapperDefinitionSchema.safeParse({
+        name: 'x',
+        argumentIndex: 0,
+        expectedType: 'boolean',
+        token: 'secret',
+      }).success,
+    ).toBe(false);
   });
 });
 
