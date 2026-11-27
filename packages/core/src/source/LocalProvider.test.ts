@@ -43,6 +43,32 @@ describe('LocalProvider', () => {
     expect(files.map((file) => file.relativePath)).toEqual(['kept.ts']);
   });
 
+  it('respects nested .gitignore files, including anchored patterns and negation', async () => {
+    await write('.gitignore', '*.log\n');
+    await write('src/.gitignore', 'generated/\n!keep.log\n');
+    await write('debug.log', 'log');
+    await write('src/debug.log', 'log');
+    await write('src/keep.log', 'log');
+    await write('src/generated/file.ts', 'export {};\n');
+    await write('src/main.ts', 'export {};\n');
+
+    const files = await new LocalProvider({ root }).listFiles();
+    expect(files.map((file) => file.relativePath)).toEqual(['src/keep.log', 'src/main.ts']);
+  });
+
+  it('applies nested .gitignore paths only within their own directory', async () => {
+    await write('src/.gitignore', 'docs/private.md\n');
+    await write('src/docs/private.md', 'private');
+    await write('src/docs/public.md', 'public');
+    await write('docs/private.md', 'unaffected');
+
+    const files = await new LocalProvider({ root }).listFiles();
+    expect(files.map((file) => file.relativePath)).toEqual([
+      'docs/private.md',
+      'src/docs/public.md',
+    ]);
+  });
+
   it('applies include and exclude patterns', async () => {
     await write('src/keep.ts', 'export {};\n');
     await write('src/skip.ts', 'export {};\n');

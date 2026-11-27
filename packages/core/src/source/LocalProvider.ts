@@ -87,10 +87,10 @@ const BINARY_EXTENSIONS = new Set([
   '.db',
 ]);
 
-async function readGitignore(rootPath: string): Promise<string[]> {
+async function readIgnoreFile(directory: string): Promise<string[]> {
   let content: string;
   try {
-    content = await readFile(path.join(rootPath, '.gitignore'), 'utf8');
+    content = await readFile(path.join(directory, '.gitignore'), 'utf8');
   } catch {
     return [];
   }
@@ -98,6 +98,24 @@ async function readGitignore(rootPath: string): Promise<string[]> {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
+}
+
+/**
+ * A nested .gitignore pattern is relative to its own directory. Prefix it with
+ * that directory so all rules can be evaluated over root-relative paths, while
+ * keeping negation ordering (deeper files are appended after parent files).
+ */
+function prefixIgnorePatterns(baseDirectory: string, patterns: string[]): string[] {
+  if (baseDirectory === '') return patterns;
+  return patterns.map((pattern) => {
+    const negated = pattern.startsWith('!');
+    const body = negated ? pattern.slice(1) : pattern;
+    const anchored = body.startsWith('/');
+    const bare = anchored ? body.slice(1) : body;
+    const prefixed =
+      anchored || bare.includes('/') ? `${baseDirectory}/${bare}` : `${baseDirectory}/**/${bare}`;
+    return negated ? `!${prefixed}` : prefixed;
+  });
 }
 
 async function looksBinary(filePath: string): Promise<boolean> {
@@ -130,12 +148,8 @@ export class LocalProvider implements SourceProvider {
   }
 
   async listFiles(): Promise<SourceFile[]> {
-    const gitignorePatterns = this.options.respectGitignore
-      ? await readGitignore(this.rootPath)
-      : [];
-    const isGitIgnored = createIgnoreMatcher(gitignorePatterns);
     const files: SourceFile[] = [];
-    await this.walk(this.rootPath, isGitIgnored, files);
+    await this.walk(this.rootPath, [], files);
     return files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
   }
 
@@ -146,10 +160,18 @@ export class LocalProvider implements SourceProvider {
 
   private async walk(
     directory: string,
-    isGitIgnored: (relativePath: string) => boolean,
+    inheritedIgnorePatterns: string[],
     files: SourceFile[],
   ): Promise<void> {
     if (files.length >= this.options.maxFiles) return;
+
+    const directoryPath = toPosixPath(path.relative(this.rootPath, directory));
+    const localPatterns = this.options.respectGitignore ? await readIgnoreFile(directory) : [];
+    const ignorePatterns = [
+      ...inheritedIgnorePatterns,
+      ...prefixIgnorePatterns(directoryPath, localPatterns),
+    ];
+    const isGitIgnored = createIgnoreMatcher(ignorePatterns);
     const entries = await readdir(directory, { withFileTypes: true });
 
     for (const entry of entries) {
@@ -169,7 +191,7 @@ export class LocalProvider implements SourceProvider {
         ) {
           continue;
         }
-        await this.walk(absolutePath, isGitIgnored, files);
+        await this.walk(absolutePath, ignorePatterns, files);
         continue;
       }
 

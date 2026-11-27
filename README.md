@@ -75,7 +75,7 @@ Each package retains its Phase 0 smoke test. Framework dependencies (React, Fast
 
 ## Phase 1A foundation
 
-- `LocalProvider` lists stable, POSIX-relative source files; it respects `.gitignore`, include/exclude patterns, file-size/file-count limits and never follows symlinks or executes repository code.
+- `LocalProvider` lists stable, POSIX-relative source files; it respects root and nested `.gitignore` files, include/exclude patterns, file-size/file-count limits and never follows symlinks or executes repository code.
 - `FlagsmithAdapter` reads only Management API GET routes (`/projects/`, `/environments/`, `/projects/{id}/features/`, `/environments/{api_key}/featurestates/`) and normalizes them into `FlagSnapshot`.
 - `flagdoctor.yaml` accepts only `repository.root/include/exclude` and `flagsmith.baseUrl/project/environment`. Secret-looking keys are rejected; supply the Organisation API token through `FLAGSMITH_TOKEN` in the environment only.
 - Raw API DTOs stay private to the adapter. Errors are typed and token values are redacted from messages and serialized errors.
