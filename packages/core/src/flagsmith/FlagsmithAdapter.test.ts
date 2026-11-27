@@ -65,7 +65,7 @@ describe('FlagsmithAdapter', () => {
 
     expect(urls).toEqual([
       'https://api.flagsmith.com/api/v1/projects/',
-      'https://api.flagsmith.com/api/v1/environments/',
+      'https://api.flagsmith.com/api/v1/environments/?project=42',
       'https://api.flagsmith.com/api/v1/projects/42/features/?page_size=100',
       'https://api.flagsmith.com/api/v1/projects/42/features/?page=2&page_size=2',
       'https://api.flagsmith.com/api/v1/environments/env_client_key_prod/featurestates/',

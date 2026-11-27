@@ -1,0 +1,10 @@
+version: 1
+repository:
+  root: repos/intquo-server-springboot
+  include: []
+  exclude: []
+flagsmith:
+  baseUrl: https://api.flagsmith.com/api/v1
+  project: "56836"
+  environments:
+    development: Development

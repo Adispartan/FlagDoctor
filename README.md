@@ -71,6 +71,19 @@ npm run flagdoctor -- scan --env production --format json
 
 The `FLAGSMITH_TOKEN` environment variable is required for `scan`; `init` never writes it to `flagdoctor.yaml`. Exit codes: `0` clean completed scan with warning/info only, `1` confirmed errors in a completed scan, `2` configuration/credential/API failure or incomplete (`partial`) source analysis. See `docs/MANUAL_SMOKE_TEST.md` for an optional real-account check.
 
+### Guided setup (Windows)
+
+`setup.bat` installs all workspace dependencies, creates a blank `.env` from `.env.example` (if absent), then runs the guided `init` wizard. `run.bat` builds every package and starts the CLI; pass arguments through, e.g. `run.bat scan --env development`.
+
+In an interactive terminal, `run.bat init` asks for:
+
+- repository source — local path, or GitHub/GitLab (base URL and optional personal access token, defaulting to `https://github.com` / `https://gitlab.com`); a remote repository is cloned into a local folder with `git clone --depth 1`, then scanned locally. No remote source provider is implemented and no repository code is executed.
+- Flagsmith Management API base URL and Organisation API token — the token is masked while typing and saved only to the local, gitignored `.env`, never to `flagdoctor.yaml`; a git PAT is used only in memory for the import.
+- optional live sync — reads projects and environments through read-only Admin API GET requests so you can pick a project and map environment aliases; if sync fails, you can enter the project and mapping manually.
+- include/exclude globs.
+
+For CI or scripted use, `run.bat init --ci` (or a non-TTY session) writes the safe starter config without prompts. `scan` also loads `.env` from the workspace so a saved token is available on Node 22 as well as Node 24.
+
 Individual packages also expose `build` and `typecheck` scripts, for example `npm run build --workspace @flagdoctor/core`. All agents must also follow `AGENTS.md`, which documents the mandatory Git commit and push workflow.
 
 The cinematic homepage lives in `packages/web` (React + Vite). Run `npm run web:dev` for local development or `npm run web:build` to produce the static site in `packages/web/site-dist/` (ignored by Git). The existing `@flagdoctor/web` library entry point and its smoke test are unchanged.
