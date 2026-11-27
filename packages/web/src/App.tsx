@@ -1,8 +1,10 @@
+import { ChapterIndicator } from './components/ChapterIndicator.js';
 import { DiagnosticsShowcase } from './components/DiagnosticsShowcase.js';
 import { FinalCTA } from './components/FinalCTA.js';
 import { Footer } from './components/Footer.js';
 import { Hero } from './components/Hero.js';
-import { HowItWorks } from './components/HowItWorks.js';
+import { HorizontalProcess } from './components/HorizontalProcess.js';
+import { BridgeSection } from './components/BridgeSection.js';
 import { Navbar } from './components/Navbar.js';
 import { NetworkOverview } from './components/NetworkOverview.js';
 import { ProblemSection } from './components/ProblemSection.js';
@@ -39,16 +41,18 @@ export default function App() {
         Skip to content
       </a>
       <Navbar />
+      <ChapterIndicator />
       <main id="top">
         <div ref={ref} className="hero-stage">
           <Hero progress={effectiveProgress} reducedMotion={reducedMotion} />
           <Descent progress={effectiveProgress} />
         </div>
         <ProblemSection />
-        <HowItWorks />
+        <HorizontalProcess />
         <DiagnosticsShowcase />
+        <BridgeSection reducedMotion={reducedMotion} />
         <NetworkOverview />
-        <WorkflowSection />
+        <WorkflowSection reducedMotion={reducedMotion} />
         <FinalCTA />
       </main>
       <Footer />

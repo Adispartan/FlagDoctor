@@ -1,5 +1,6 @@
-import { lazy, Suspense } from 'react';
-import { LINKS } from '../data.js';
+import { lazy, Suspense, useState } from 'react';
+import { LINKS, NODE_DETAILS, type NodeDetail } from '../data.js';
+import { useInView } from '../hooks/useInView.js';
 
 const FlagNetwork3D = lazy(() => import('./FlagNetwork3D.js'));
 
@@ -9,6 +10,9 @@ interface HeroProps {
 }
 
 export function Hero({ progress, reducedMotion }: HeroProps) {
+  const [selected, setSelected] = useState<NodeDetail | null>(null);
+  const { ref: visualRef, inView } = useInView<HTMLDivElement>(0.05, false);
+
   const copyStyle = reducedMotion
     ? undefined
     : {
@@ -51,19 +55,55 @@ export function Hero({ progress, reducedMotion }: HeroProps) {
         </div>
       </div>
 
-      <div className="hero-visual" style={visualStyle}>
+      <div className="hero-visual" style={visualStyle} ref={visualRef}>
         <Suspense fallback={<div className="network-loading" aria-hidden="true" />}>
-          <FlagNetwork3D progress={reducedMotion ? 0 : progress} reducedMotion={reducedMotion} />
+          <FlagNetwork3D
+            progress={reducedMotion ? 0 : progress}
+            reducedMotion={reducedMotion}
+            active={inView}
+            onSelect={setSelected}
+          />
         </Suspense>
         <div className="visual-caption">
           <span className="caption-pulse" aria-hidden="true" />
-          SCANNING FLAG RELATIONSHIPS
+          {selected ? 'NODE SELECTED — CLICK EMPTY SPACE TO RESET' : 'SCANNING FLAG RELATIONSHIPS'}
         </div>
         <div className="visual-readout" aria-hidden="true">
           <span>JS / TS / JAVA</span>
           <span>FIELD: 1-BASED</span>
           <span>READ-ONLY</span>
         </div>
+
+        {selected && (
+          <aside className="node-detail" aria-live="polite">
+            <button type="button" className="node-detail-close" onClick={() => setSelected(null)}>
+              DESELECT <span aria-hidden="true">×</span>
+            </button>
+            <p className="node-detail-rule">{selected.rule}</p>
+            <h3>{selected.flag}</h3>
+            <p>{selected.message}</p>
+            <p className="node-detail-source">
+              {selected.file}:{selected.line} · {selected.status.toUpperCase()}
+            </p>
+            <p className="illustrative">Illustrative node data — not live scan telemetry.</p>
+          </aside>
+        )}
+      </div>
+
+      <div className="node-inspector" role="group" aria-label="Inspect illustrative flag nodes">
+        <button type="button" onClick={() => setSelected(null)}>
+          RESET VIEW
+        </button>
+        {NODE_DETAILS.slice(0, 4).map((detail) => (
+          <button
+            type="button"
+            key={detail.flag}
+            className={selected?.flag === detail.flag ? 'node-inspector-active' : ''}
+            onClick={() => setSelected(detail)}
+          >
+            {detail.flag}
+          </button>
+        ))}
       </div>
 
       <div className="hero-scroll" aria-hidden="true">

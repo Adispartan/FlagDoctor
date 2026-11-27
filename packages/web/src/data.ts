@@ -66,6 +66,61 @@ export const WORKFLOW_COMMANDS = [
   'npm run flagdoctor -- scan --env production --format json',
 ] as const;
 
+export interface NodeDetail {
+  readonly flag: string;
+  readonly status: 'healthy' | 'warning' | 'error' | 'dynamic';
+  readonly file: string;
+  readonly line: number;
+  readonly rule: string;
+  readonly message: string;
+}
+
+/** Illustrative node payloads for interactive visuals — not live scan telemetry. */
+export const NODE_DETAILS: readonly NodeDetail[] = [
+  {
+    flag: 'new_checkout',
+    status: 'error',
+    file: 'src/checkout.ts',
+    line: 3,
+    rule: 'FD001',
+    message: 'Referenced flag is absent from the selected environment snapshot.',
+  },
+  {
+    flag: 'legacy_banner',
+    status: 'error',
+    file: 'src/ui.ts',
+    line: 8,
+    rule: 'FD002',
+    message: 'Referenced flag is archived in Flagsmith.',
+  },
+  {
+    flag: 'font_size',
+    status: 'warning',
+    file: 'src/theme.ts',
+    line: 2,
+    rule: 'FD004',
+    message: 'Expected number, but the remote value is a boolean.',
+  },
+  {
+    flag: 'runtime_key',
+    status: 'dynamic',
+    file: 'src/runtime.ts',
+    line: 4,
+    rule: 'FD006',
+    message: 'Name cannot be resolved statically; no value was guessed.',
+  },
+  {
+    flag: 'payments_enabled',
+    status: 'healthy',
+    file: 'src/flags.ts',
+    line: 12,
+    rule: 'MATCH',
+    message: 'Reference matches a configured, active flag.',
+  },
+];
+
+export const BRIDGE_REFERENCES: readonly NodeDetail[] = NODE_DETAILS;
+
 export const ILLUSTRATIVE_OUTPUT = `FlagDoctor scan — environment: production | status: completed
 Project: payments (#42) | repository: n/a | commit: n/a
 Files: 3 scanned, 0 skipped | Findings: 2 errors, 1 warning, 1 info

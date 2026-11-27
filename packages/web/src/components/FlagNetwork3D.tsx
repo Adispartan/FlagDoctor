@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { NODE_DETAILS, type NodeDetail } from '../data.js';
 
 interface FlagNetwork3DProps {
   readonly progress: number;
   readonly reducedMotion: boolean;
+  readonly active: boolean;
+  readonly onSelect: (detail: NodeDetail | null) => void;
+}
+
+interface HoverState {
+  readonly detail: NodeDetail;
+  readonly x: number;
+  readonly y: number;
 }
 
 function hasWebGL(): boolean {
@@ -58,11 +67,21 @@ function NetworkFallback() {
   );
 }
 
-export default function FlagNetwork3D({ progress, reducedMotion }: FlagNetwork3DProps) {
+export default function FlagNetwork3D({
+  progress,
+  reducedMotion,
+  active,
+  onSelect,
+}: FlagNetwork3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef(progress);
+  const activeRef = useRef(active);
+  const selectRef = useRef(onSelect);
   const [supported, setSupported] = useState<boolean | null>(null);
+  const [hover, setHover] = useState<HoverState | null>(null);
   progressRef.current = progress;
+  activeRef.current = active;
+  selectRef.current = onSelect;
 
   useEffect(() => setSupported(hasWebGL()), []);
 
@@ -75,7 +94,7 @@ export default function FlagNetwork3D({ progress, reducedMotion }: FlagNetwork3D
       alpha: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setClearColor(0x000000, 0);
     mount.appendChild(renderer.domElement);
 
@@ -101,18 +120,24 @@ export default function FlagNetwork3D({ progress, reducedMotion }: FlagNetwork3D
     });
     world.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), innerMaterial));
 
-    const haloMaterial = new THREE.MeshBasicMaterial({
-      color: 0x5fd7d0,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.16,
-    });
-    const halo = new THREE.Mesh(new THREE.IcosahedronGeometry(1.24, 0), haloMaterial);
+    const halo = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.24, 0),
+      new THREE.MeshBasicMaterial({
+        color: 0x5fd7d0,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.16,
+      }),
+    );
     world.add(halo);
 
-    const nodes: Array<{ mesh: THREE.Mesh; phase: number }> = [];
-    const pointer = { x: 0, y: 0 };
-    const nodeCount = 52;
+    const nodes: Array<{
+      mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+      line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+      phase: number;
+      detail: NodeDetail;
+    }> = [];
+    const nodeCount = 46;
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
     for (let index = 0; index < nodeCount; index += 1) {
@@ -124,36 +149,47 @@ export default function FlagNetwork3D({ progress, reducedMotion }: FlagNetwork3D
         y * 2.3,
         Math.sin(theta) * ringRadius * 2.3,
       );
-      const state = index % 11 === 0 ? 0xff5f56 : index % 5 === 0 ? 0xffb547 : 0xb8ff3d;
-      const material = new THREE.MeshBasicMaterial({ color: state });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), material);
+      const detail = NODE_DETAILS[index % NODE_DETAILS.length]!;
+      const colour =
+        detail.status === 'error'
+          ? 0xff5f56
+          : detail.status === 'warning'
+            ? 0xffb547
+            : detail.status === 'dynamic'
+              ? 0x5fd7d0
+              : 0xb8ff3d;
+      const material = new THREE.MeshBasicMaterial({
+        color: colour,
+        transparent: true,
+        opacity: 0.88,
+      });
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), material);
       mesh.position.copy(position);
+      mesh.userData.index = index;
       world.add(mesh);
-      nodes.push({ mesh, phase: index * 0.7 });
 
-      const linkGeometry = new THREE.BufferGeometry().setFromPoints([
-        position,
-        position.clone().multiplyScalar(0.32),
-      ]);
-      world.add(
-        new THREE.Line(
-          linkGeometry,
-          new THREE.LineBasicMaterial({ color: 0x5fd7d0, transparent: true, opacity: 0.2 }),
-        ),
+      const lineMaterial = new THREE.LineBasicMaterial({
+        color: 0x5fd7d0,
+        transparent: true,
+        opacity: 0.18,
+      });
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([position, position.clone().multiplyScalar(0.3)]),
+        lineMaterial,
       );
+      world.add(line);
+      nodes.push({ mesh, line, phase: index * 0.7, detail });
     }
 
-    const ringMaterial = new THREE.MeshBasicMaterial({
-      color: 0xb8ff3d,
-      transparent: true,
-      opacity: 0.55,
-    });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.72, 0.012, 6, 96), ringMaterial);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.72, 0.012, 6, 96),
+      new THREE.MeshBasicMaterial({ color: 0xb8ff3d, transparent: true, opacity: 0.55 }),
+    );
     ring.rotation.x = Math.PI / 2.3;
     world.add(ring);
 
-    const particlePositions = new Float32Array(180 * 3);
-    for (let index = 0; index < 180; index += 1) {
+    const particlePositions = new Float32Array(120 * 3);
+    for (let index = 0; index < 120; index += 1) {
       const radius = 2.5 + Math.random() * 1.6;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
@@ -165,9 +201,15 @@ export default function FlagNetwork3D({ progress, reducedMotion }: FlagNetwork3D
     particleGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
     const particles = new THREE.Points(
       particleGeometry,
-      new THREE.PointsMaterial({ color: 0x5fd7d0, size: 0.022, transparent: true, opacity: 0.55 }),
+      new THREE.PointsMaterial({ color: 0x5fd7d0, size: 0.022, transparent: true, opacity: 0.5 }),
     );
     world.add(particles);
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const pointerParallax = { x: 0, y: 0 };
+    let hovered = -1;
+    let selected = -1;
 
     const resize = (): void => {
       const width = Math.max(1, mount.clientWidth);
@@ -180,37 +222,103 @@ export default function FlagNetwork3D({ progress, reducedMotion }: FlagNetwork3D
     const observer = new ResizeObserver(resize);
     observer.observe(mount);
 
+    const pick = (event: PointerEvent | MouseEvent): number => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(
+        nodes.map((node) => node.mesh),
+        false,
+      )[0];
+      return hit ? Number(hit.object.userData.index) : -1;
+    };
+
     const onPointerMove = (event: PointerEvent): void => {
       const rect = mount.getBoundingClientRect();
-      pointer.x = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
-      pointer.y = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+      const index = pick(event);
+      pointerParallax.x = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+      pointerParallax.y = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+      if (index !== hovered) {
+        hovered = index;
+        if (index >= 0) {
+          setHover({
+            detail: nodes[index]!.detail,
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
+          });
+          renderer.domElement.style.cursor = 'pointer';
+        } else {
+          setHover(null);
+          renderer.domElement.style.cursor = 'default';
+        }
+      } else if (index >= 0) {
+        setHover({
+          detail: nodes[index]!.detail,
+          x: event.clientX - rect.left,
+          y: event.clientY - rect.top,
+        });
+      }
     };
+
     const onPointerLeave = (): void => {
-      pointer.x = 0;
-      pointer.y = 0;
+      hovered = -1;
+      pointerParallax.x = 0;
+      pointerParallax.y = 0;
+      setHover(null);
+      renderer.domElement.style.cursor = 'default';
     };
+
+    const onClick = (event: MouseEvent): void => {
+      const index = pick(event);
+      selected = index === selected ? -1 : index;
+      selectRef.current(index >= 0 && selected >= 0 ? nodes[selected]!.detail : null);
+    };
+
     mount.addEventListener('pointermove', onPointerMove);
     mount.addEventListener('pointerleave', onPointerLeave);
+    renderer.domElement.addEventListener('click', onClick);
 
     const start = performance.now();
     let frame = 0;
     const draw = (now: number): void => {
+      frame = window.requestAnimationFrame(draw);
+      if (!activeRef.current) return;
       const seconds = (now - start) / 1000;
       const scroll = progressRef.current;
-      world.rotation.y = seconds * 0.07 + pointer.x * 0.16 + scroll * 0.75;
-      world.rotation.x = -0.1 + pointer.y * 0.1 + scroll * 0.18;
-      world.scale.setScalar(1 + scroll * 0.18);
-      camera.position.z = 8 - scroll * 2;
-      halo.rotation.y = -seconds * 0.12;
-      ring.rotation.z = seconds * 0.3;
-      ring.position.y = Math.sin(seconds * 0.7) * 0.32;
-      particles.rotation.y = -seconds * 0.025;
-      for (const node of nodes) {
-        const pulse = 0.88 + Math.sin(seconds * 1.3 + node.phase) * 0.16;
-        node.mesh.scale.setScalar(pulse);
+      const emphasised = hovered >= 0 ? hovered : selected;
+      const focusNode = selected >= 0 ? nodes[selected] : null;
+
+      world.rotation.y = seconds * 0.06 + pointerParallax.x * 0.14 + scroll * 0.7;
+      world.rotation.x = -0.1 + pointerParallax.y * 0.1 + scroll * 0.16;
+      world.scale.setScalar(1 + scroll * 0.16);
+      const targetZ = selected >= 0 ? 6.2 : 8 - scroll * 1.9;
+      camera.position.z = reducedMotion
+        ? targetZ
+        : camera.position.z + (targetZ - camera.position.z) * 0.07;
+      if (focusNode) {
+        world.rotation.y += -focusNode.mesh.position.x * 0.035;
+        world.rotation.x += focusNode.mesh.position.y * 0.025;
       }
+
+      halo.rotation.y = -seconds * 0.1;
+      ring.rotation.z = seconds * 0.26;
+      ring.position.y = Math.sin(seconds * 0.7) * 0.3;
+      particles.rotation.y = -seconds * 0.02;
+
+      for (let index = 0; index < nodes.length; index += 1) {
+        const node = nodes[index]!;
+        const isActive = index === emphasised;
+        const dimmed = emphasised >= 0 && !isActive;
+        const pulse = 0.9 + Math.sin(seconds * 1.2 + node.phase) * 0.12;
+        node.mesh.scale.setScalar(pulse * (isActive ? 1.55 : 1));
+        node.mesh.material.opacity = dimmed ? 0.2 : isActive ? 1 : 0.88;
+        node.line.material.opacity = isActive ? 0.85 : dimmed ? 0.04 : 0.18;
+        node.line.material.color.setHex(isActive ? 0xb8ff3d : 0x5fd7d0);
+      }
+
       renderer.render(scene, camera);
-      if (!reducedMotion) frame = window.requestAnimationFrame(draw);
+      if (reducedMotion) window.cancelAnimationFrame(frame);
     };
     if (reducedMotion) draw(performance.now());
     else frame = window.requestAnimationFrame(draw);
@@ -220,6 +328,7 @@ export default function FlagNetwork3D({ progress, reducedMotion }: FlagNetwork3D
       observer.disconnect();
       mount.removeEventListener('pointermove', onPointerMove);
       mount.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('click', onClick);
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         mesh.geometry?.dispose?.();
@@ -238,6 +347,15 @@ export default function FlagNetwork3D({ progress, reducedMotion }: FlagNetwork3D
       <div ref={mountRef} className="network-canvas" aria-hidden="true" />
       {supported === false && <NetworkFallback />}
       {supported === null && <div className="network-loading" aria-hidden="true" />}
+      {hover && (
+        <div
+          className="node-tooltip"
+          style={{ left: `${hover.x}px`, top: `${hover.y}px` }}
+          aria-hidden="true"
+        >
+          <span>{hover.detail.rule}</span> {hover.detail.flag} · {hover.detail.status.toUpperCase()}
+        </div>
+      )}
     </div>
   );
 }

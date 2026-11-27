@@ -23,7 +23,11 @@ export function ProblemSection() {
   const { ref, inView } = useInView<HTMLElement>(0.18);
 
   return (
-    <section className={`section problem ${inView ? 'is-visible' : ''}`} id="problem" ref={ref}>
+    <section
+      className={`section problem problem-overlap ${inView ? 'is-visible' : ''}`}
+      id="problem"
+      ref={ref}
+    >
       <div className="section-heading">
         <p className="section-index">01 / THE PROBLEM</p>
         <h2>
