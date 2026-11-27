@@ -180,6 +180,19 @@ describe('canonical scanner contracts', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('rejects wrappers that impersonate reserved built-in SDK identities', () => {
+    for (const sdk of ['flagsmith-js-client', 'flagsmith-java-client']) {
+      expect(
+        wrapperDefinitionSchema.safeParse({
+          name: 'getValue',
+          argumentIndex: 0,
+          expectedType: 'number',
+          sdk,
+        }).success,
+      ).toBe(false);
+    }
+  });
 });
 
 describe('Phase 1A shared contracts', () => {

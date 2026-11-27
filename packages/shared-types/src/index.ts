@@ -39,6 +39,9 @@ export const flagReferenceSchema = z.object({
 });
 export type FlagReference = z.infer<typeof flagReferenceSchema>;
 
+/** Built-in SDK identities whose method semantics are reserved for core rules. */
+export const RESERVED_SDK_IDENTIFIERS = ['flagsmith-js-client', 'flagsmith-java-client'] as const;
+
 /** Explicitly registered wrapper call used by the scanner (no LLM resolution). */
 export const wrapperDefinitionSchema = z
   .object({
@@ -47,7 +50,10 @@ export const wrapperDefinitionSchema = z
     expectedType: expectedTypeSchema,
     sdk: z.string().min(1).default('registered-wrapper'),
   })
-  .strict();
+  .strict()
+  .refine((wrapper) => !(RESERVED_SDK_IDENTIFIERS as readonly string[]).includes(wrapper.sdk), {
+    message: 'registered wrappers may not use a reserved built-in SDK identity',
+  });
 export type WrapperDefinition = z.infer<typeof wrapperDefinitionSchema>;
 export type WrapperDefinitionInput = z.input<typeof wrapperDefinitionSchema>;
 

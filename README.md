@@ -105,7 +105,7 @@ All packages retain their Phase 0 smoke tests. `api` and `web` remain placeholde
 ## Phase 1C diagnostics and CLI
 
 - `evaluateFindings()` applies FD001 (missing flag, high-confidence error with close-name suggestion), FD002 (archived reference, error), FD004 (demonstrably incompatible value type, warning) and FD006 (dynamic reference, info). Disabled flags are never errors.
-- FD004 is method-aware: it is evaluated only for value-reading methods (`getValue`, `getFeatureValue`). Enabled-state checks (`hasFeature`, `isFeatureEnabled`), object-returning `getFlag`, and unknown methods never produce type-mismatch findings.
+- FD004 is SDK-aware: it is evaluated only for the verified pairs `flagsmith-js-client + getValue` and `flagsmith-java-client + getFeatureValue`. Enabled-state checks (`hasFeature`, `isFeatureEnabled`), object-returning `getFlag`, registered wrappers and unknown SDK/method pairs never produce type-mismatch findings; wrapper configs cannot claim a reserved built-in SDK identity.
 - A failed, partial or malformed snapshot produces exit code `2` with **no** rule findings, so missing-flag findings cannot be inferred from absent data.
 - Source parse/read errors mark the report `status: "partial"` (preserving diagnostics) and return exit code `2`; a clean completed scan is required for exit code `0`.
 - `--env` selects a configured environment alias and resolves it through `flagsmith.environments`; branch names are never assumed to equal Flagsmith environments.

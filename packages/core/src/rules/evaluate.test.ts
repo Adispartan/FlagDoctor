@@ -251,6 +251,28 @@ describe('FD004 type mismatch', () => {
     });
     expect(evaluate([ambiguous]).map((finding) => finding.ruleId)).not.toContain('FD004');
   });
+
+  it('never emits FD004 for registered wrappers named after built-in value methods', () => {
+    const wrappers = [
+      reference('numeric_value', 'number', { method: 'getValue', sdk: 'registered-wrapper' }),
+      reference('numeric_value', 'number', { method: 'getFeatureValue', sdk: 'custom-wrapper' }),
+    ];
+    expect(evaluate(wrappers).map((finding) => finding.ruleId)).not.toContain('FD004');
+  });
+
+  it('never emits FD004 for a built-in SDK identity with the wrong built-in method', () => {
+    const mismatched = [
+      reference('numeric_value', 'number', {
+        method: 'getFeatureValue',
+        sdk: 'flagsmith-js-client',
+      }),
+      reference('numeric_value', 'number', {
+        method: 'getValue',
+        sdk: 'flagsmith-java-client',
+      }),
+    ];
+    expect(evaluate(mismatched).map((finding) => finding.ruleId)).not.toContain('FD004');
+  });
 });
 
 describe('FD006 dynamic reference', () => {

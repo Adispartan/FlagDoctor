@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import type {
-  ExpectedType,
-  Finding,
-  FindingOrigin,
-  FlagReference,
-  FlagSnapshot,
+import {
+  RESERVED_SDK_IDENTIFIERS,
+  type ExpectedType,
+  type Finding,
+  type FindingOrigin,
+  type FlagReference,
+  type FlagSnapshot,
 } from '@flagdoctor/shared-types';
 
 export interface EvaluateOptions {
@@ -91,11 +92,16 @@ function closeName(flagName: string, snapshot: FlagSnapshot): string | null {
 }
 
 /**
- * Verified SDK semantics: these methods read the remote configuration value.
- * Enabled-state checks (hasFeature / isFeatureEnabled) and object-returning
- * calls (getFlag) must never be compared against that value.
+ * Verified SDK semantics: only these exact SDK+method combinations read the
+ * remote configuration value. Enabled-state checks, getFlag, registered
+ * wrappers and unknown SDKs must never be compared against that value.
  */
-const VALUE_READING_METHODS = new Set(['getValue', 'getFeatureValue']);
+const [JS_SDK, JAVA_SDK] = RESERVED_SDK_IDENTIFIERS;
+const VALUE_READING_PAIRS = new Set([`${JS_SDK}|getValue`, `${JAVA_SDK}|getFeatureValue`]);
+
+function readsRemoteValue(reference: FlagReference): boolean {
+  return VALUE_READING_PAIRS.has(`${reference.sdk}|${reference.method}`);
+}
 
 /** Conservative: only clearly impossible primitive/object combinations. */
 function demonstrablyIncompatible(expected: ExpectedType, value: unknown): boolean {
@@ -175,7 +181,7 @@ export function evaluateFindings(options: EvaluateOptions): Finding[] {
       );
     }
 
-    if (reference.expectedType !== 'unknown' && VALUE_READING_METHODS.has(reference.method)) {
+    if (reference.expectedType !== 'unknown' && readsRemoteValue(reference)) {
       const state = feature.environments[environmentKey] ?? null;
       if (
         state &&
