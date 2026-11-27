@@ -1,6 +1,6 @@
 # Phase 1 — Local CLI MVP
 
-**Status:** Phase 1B complete; Phase 1C next
+**Status:** Phase 1 complete (Phase 1C delivered)
 **Repository:** `Adispartan/FlagOps`
 **Package manager:** npm only (npm workspaces and the committed `package-lock.json`). Do not use pnpm, Yarn, or globally installed project tooling. Install dependencies locally in the appropriate workspace.
 

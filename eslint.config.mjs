@@ -10,6 +10,7 @@ export default tseslint.config(
       'docs/**',
       'prompts/**',
       'packages/core/test/fixtures/**',
+      'packages/cli/test/fixtures/**',
     ],
   },
   ...tseslint.configs.recommended,

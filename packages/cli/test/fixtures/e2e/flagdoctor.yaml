@@ -1,0 +1,11 @@
+version: 1
+repository:
+  root: .
+  include: []
+  exclude: []
+flagsmith:
+  baseUrl: https://flagsmith.example/api/v1
+  project: demo
+  environments:
+    development: Development
+    production: Production

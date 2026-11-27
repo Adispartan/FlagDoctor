@@ -6,3 +6,4 @@ docs/
 prompts/
 CLAUDE.md
 packages/core/test/fixtures/
+packages/cli/test/fixtures/

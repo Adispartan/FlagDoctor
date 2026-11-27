@@ -14,11 +14,20 @@
   "files": [
     "dist"
   ],
+  "bin": {
+    "flagdoctor": "./dist/index.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@flagdoctor/core": "*"
+    "@flagdoctor/core": "*",
+    "commander": "^15.1.0",
+    "ink": "^8.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3"
   }
 }

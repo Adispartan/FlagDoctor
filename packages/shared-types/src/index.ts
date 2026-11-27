@@ -153,6 +153,60 @@ export const flagSnapshotSchema = z.object({
 });
 export type FlagSnapshot = z.infer<typeof flagSnapshotSchema>;
 
+/** Deterministic Phase 1 rules. */
+export const ruleIdSchema = z.enum(['FD001', 'FD002', 'FD004', 'FD006']);
+export type RuleId = z.infer<typeof ruleIdSchema>;
+
+/** Canonical finding consumed by both terminal and JSON reporters. */
+export const findingSchema = z.object({
+  id: z.string().min(1),
+  ruleId: ruleIdSchema,
+  severity: severitySchema,
+  confidence: confidenceSchema,
+  flagName: z.string().nullable(),
+  environment: z.string(),
+  repository: z.string().nullable(),
+  filePath: z.string().nullable(),
+  line: z.number().int().positive().nullable(),
+  column: z.number().int().positive().nullable(),
+  message: z.string(),
+  suggestion: z.string().nullable(),
+  origin: findingOriginSchema,
+});
+export type Finding = z.infer<typeof findingSchema>;
+
+export const scanDiagnosticSchema = z.object({
+  filePath: z.string(),
+  line: z.number().int().positive(),
+  column: z.number().int().positive(),
+  kind: z.enum(['parse_error', 'read_error', 'unsupported_language']),
+  message: z.string(),
+});
+export type ScanDiagnostic = z.infer<typeof scanDiagnosticSchema>;
+
+/** Versioned, stable JSON output suitable for CI. */
+export const scanReportSchema = z.object({
+  schemaVersion: z.literal(1),
+  status: z.enum(['completed', 'failed']),
+  project: z.object({ id: z.number().int(), name: z.string() }).nullable(),
+  environment: z.string(),
+  fetchedAt: z.string().nullable(),
+  repository: z.string().nullable(),
+  commit: z.string().nullable(),
+  summary: z.object({
+    errors: z.number().int().nonnegative(),
+    warnings: z.number().int().nonnegative(),
+    info: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+    scannedFiles: z.number().int().nonnegative(),
+    skippedFiles: z.number().int().nonnegative(),
+  }),
+  findings: z.array(findingSchema),
+  diagnostics: z.array(scanDiagnosticSchema),
+  error: z.object({ kind: adapterErrorKindSchema, message: z.string() }).nullable(),
+});
+export type ScanReport = z.infer<typeof scanReportSchema>;
+
 /**
  * Safe `flagdoctor.yaml` fields. Unknown keys are rejected so secrets such as
  * `token`, `apiKey` or `password` can never be accepted from a config file.
@@ -172,9 +226,16 @@ export const flagdoctorConfigSchema = z
       .object({
         baseUrl: z.string().min(1).optional(),
         project: z.union([z.string().min(1), z.number().int().positive()]),
-        environment: z.string().min(1),
+        environment: z.string().min(1).optional(),
+        environments: z.record(z.string().min(1), z.string().min(1)).optional(),
       })
-      .strict(),
+      .strict()
+      .refine(
+        (value) =>
+          value.environment !== undefined ||
+          (value.environments !== undefined && Object.keys(value.environments).length > 0),
+        { message: 'flagsmith.environment or flagsmith.environments is required' },
+      ),
   })
   .strict();
 export type FlagdoctorConfig = z.infer<typeof flagdoctorConfigSchema>;

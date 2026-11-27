@@ -3,8 +3,10 @@ import {
   confidenceSchema,
   expectedTypeSchema,
   findingOriginSchema,
+  findingSchema,
   flagReferenceSchema,
   flagSnapshotSchema,
+  scanReportSchema,
   flagdoctorConfigSchema,
   referenceResolutionSchema,
   severitySchema,
@@ -38,6 +40,61 @@ describe('foundational shared contracts', () => {
   it('accepts each documented finding origin', () => {
     expect(findingOriginSchema.options).toEqual(['ast', 'llm', 'snapshot']);
     expect(findingOriginSchema.safeParse('runtime').success).toBe(false);
+  });
+});
+
+describe('Phase 1C reporting contracts', () => {
+  const finding = {
+    id: 'fd-abcdef123456',
+    ruleId: 'FD001',
+    severity: 'error',
+    confidence: 'high',
+    flagName: 'missing_flag',
+    environment: 'Production',
+    repository: null,
+    filePath: 'src/app.ts',
+    line: 3,
+    column: 12,
+    message: 'Flag not found in snapshot',
+    suggestion: 'Check spelling',
+    origin: 'snapshot',
+  };
+
+  it('validates a finding and rejects unknown rule ids', () => {
+    expect(findingSchema.safeParse(finding).success).toBe(true);
+    expect(findingSchema.safeParse({ ...finding, ruleId: 'FD003' }).success).toBe(false);
+  });
+
+  it('validates a complete scan report', () => {
+    expect(
+      scanReportSchema.safeParse({
+        schemaVersion: 1,
+        status: 'completed',
+        project: { id: 1, name: 'demo' },
+        environment: 'Production',
+        fetchedAt: '2026-11-27T00:00:00.000Z',
+        repository: null,
+        commit: null,
+        summary: { errors: 1, warnings: 0, info: 0, total: 1, scannedFiles: 2, skippedFiles: 0 },
+        findings: [finding],
+        diagnostics: [],
+        error: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('accepts explicit environment mappings in config', () => {
+    expect(
+      flagdoctorConfigSchema.safeParse({
+        flagsmith: {
+          project: 'demo',
+          environments: { development: 'Dev', production: 'Production' },
+        },
+      }).success,
+    ).toBe(true);
+    expect(flagdoctorConfigSchema.safeParse({ flagsmith: { project: 'demo' } }).success).toBe(
+      false,
+    );
   });
 });
 

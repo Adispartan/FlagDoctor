@@ -14,14 +14,14 @@ Deliverables:
 
 No scanner or product feature implementation in this phase.
 
-## Phase 1 — Local CLI scanner MVP (in progress)
+## Phase 1 — Local CLI scanner MVP (complete)
 
 Goal: make the core useful from a developer's terminal without requiring the dashboard server.
 
 Sub-phase status:
 - Phase 1A — local source provider, Flagsmith adapter, normalized snapshots and safe config: **complete**.
 - Phase 1B — hybrid scanner with Tree-sitter JavaScript/TypeScript and Java extractors: **complete**.
-- Phase 1C — deterministic rules, reports and usable CLI commands: **next**.
+- Phase 1C — deterministic rules, reports and usable CLI commands: **complete**.
 
 Deliverables:
 - Local filesystem `SourceProvider` that respects `.gitignore` and configured exclusions.

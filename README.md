@@ -22,9 +22,9 @@ It scans repositories, obtains a normalized Flagsmith configuration snapshot, ru
 
 ## Architecture at a glance
 
-- `packages/core` — framework-independent scanning, Flagsmith adapter, snapshot normalization, rules, graph building and reporters (planned).
+- `packages/core` — framework-independent scanning, Flagsmith adapter, snapshot normalization, diagnostic rules and reporters.
 - `packages/shared-types` — shared Zod schemas and TypeScript contracts.
-- `packages/cli` — local developer CLI built with Commander and Ink (planned).
+- `packages/cli` — local developer CLI built with Commander and Ink (`init` and `scan`).
 - `packages/api` — Fastify server, persistence and background scan orchestration (planned).
 - `packages/web` — React + TypeScript dashboard (planned).
 
@@ -36,7 +36,9 @@ Phase 0 (Project Foundation) is complete: the npm workspace, strict shared TypeS
 
 Phase 1A (local source provider + Flagsmith snapshot foundation) is complete: `@flagdoctor/core` provides a read-only `LocalProvider` and a Flagsmith Management API adapter that returns normalized snapshots.
 
-Phase 1B (static scanner) is complete: `@flagdoctor/core` exposes `scanSources()`, a keyword prefilter plus Tree-sitter AST extractors for JavaScript/TypeScript and Java, producing canonical `FlagReference` records. Diagnostic rules, CLI commands and dashboard features remain out of scope until Phase 1C.
+Phase 1B (static scanner) is complete: `@flagdoctor/core` exposes `scanSources()`, a keyword prefilter plus Tree-sitter AST extractors for JavaScript/TypeScript and Java, producing canonical `FlagReference` records.
+
+Phase 1C (Diagnostic rules, CLI and reports) is complete: `flagdoctor init` and `flagdoctor scan` are available; FD001, FD002, FD004 and FD006 are evaluated deterministically in core; terminal and JSON reporters consume the same `Finding[]` data. Dashboard, server, persistence and later-phase rules remain out of scope.
 
 ## Prerequisites
 
@@ -58,6 +60,17 @@ npm run format    # apply Prettier formatting
 npm run clean     # remove build outputs
 ```
 
+Use the CLI from the repository root after `npm run build`:
+
+```bash
+npm run flagdoctor -- init
+npm run flagdoctor -- scan --env development
+npm run flagdoctor -- scan --env production
+npm run flagdoctor -- scan --env production --format json
+```
+
+The `FLAGSMITH_TOKEN` environment variable is required for `scan`; `init` never writes it to `flagdoctor.yaml`. Exit codes: `0` clean/warning/info only, `1` confirmed errors, `2` configuration, credential or API failure. See `docs/MANUAL_SMOKE_TEST.md` for an optional real-account check.
+
 Individual packages also expose `build` and `typecheck` scripts, for example `npm run build --workspace @flagdoctor/core`. All agents must also follow `AGENTS.md`, which documents the mandatory Git commit and push workflow.
 
 There is nothing to configure before running the checks. Copy `.env.example` to `.env` only if you need to supply future local credentials; never commit `.env` or put real tokens in source files.
@@ -66,20 +79,20 @@ There is nothing to configure before running the checks. Copy `.env.example` to 
 
 ```text
 packages/
-├── core/           # @flagdoctor/core — framework-independent engine (placeholder)
-├── shared-types/   # @flagdoctor/shared-types — foundational schemas/types
-├── cli/            # @flagdoctor/cli — CLI scaffold (placeholder)
-├── api/            # @flagdoctor/api — server scaffold (placeholder)
-└── web/            # @flagdoctor/web — dashboard scaffold (placeholder)
+├── core/           # @flagdoctor/core — scanner, adapter, rules and reporters
+├── shared-types/   # @flagdoctor/shared-types — canonical schemas/types
+├── cli/            # @flagdoctor/cli — Commander + Ink CLI
+├── api/            # @flagdoctor/api — placeholder (Phase 2)
+└── web/            # @flagdoctor/web — placeholder (Phase 2)
 ```
 
-Each package retains its Phase 0 smoke test. Framework dependencies (React, Fastify, Commander, Ink) and product modules are intentionally deferred to the phases that need them.
+All packages retain their Phase 0 smoke tests. `api` and `web` remain placeholders; no dashboard or server features are implemented.
 
 ## Phase 1A foundation
 
 - `LocalProvider` lists stable, POSIX-relative source files; it respects root and nested `.gitignore` files, include/exclude patterns, file-size/file-count limits and never follows symlinks or executes repository code.
 - `FlagsmithAdapter` reads only Management API GET routes (`/projects/`, `/environments/`, `/projects/{id}/features/`, `/environments/{api_key}/featurestates/`) and normalizes them into `FlagSnapshot`.
-- `flagdoctor.yaml` accepts only `repository.root/include/exclude` and `flagsmith.baseUrl/project/environment`. Secret-looking keys are rejected; supply the Organisation API token through `FLAGSMITH_TOKEN` in the environment only.
+- `flagdoctor.yaml` accepts only `repository.root/include/exclude` and `flagsmith.baseUrl/project` plus an explicit `flagsmith.environments` alias map (or a single `environment`). Secret-looking keys are rejected; supply the Organisation API token through `FLAGSMITH_TOKEN` in the environment only.
 - Raw API DTOs stay private to the adapter. Errors are typed and token values are redacted from messages and serialized errors.
 
 ## Phase 1B scanner
@@ -88,6 +101,14 @@ Each package retains its Phase 0 smoke test. Framework dependencies (React, Fast
 - Supported calls: Flagsmith JS `hasFeature`/`getValue` and Java `Flags.isFeatureEnabled`/`getFeatureValue`/`getFlag`. Only calls on verified SDK receivers are accepted; wrappers can be registered explicitly.
 - Literal and same-file scope-safe constants resolve to names; anything else becomes `flagName: null`, `resolution: 'dynamic'`.
 - `FlagReference` is the canonical shared contract in `@flagdoctor/shared-types`. Parse/read errors become per-file `ScanDiagnostic` entries and never abort the rest of the scan.
+
+## Phase 1C diagnostics and CLI
+
+- `evaluateFindings()` applies FD001 (missing flag, high-confidence error with close-name suggestion), FD002 (archived reference, error), FD004 (demonstrably incompatible value type, warning) and FD006 (dynamic reference, info). Disabled flags are never errors.
+- A failed, partial or malformed snapshot produces exit code `2` with **no** rule findings, so missing-flag findings cannot be inferred from absent data.
+- `--env` selects a configured environment alias and resolves it through `flagsmith.environments`; branch names are never assumed to equal Flagsmith environments.
+- `formatJsonReport()` and `formatTerminalReport()` both consume the same schema-validated `ScanReport`/`Finding[]`; JSON is versioned (`schemaVersion: 1`) and includes stable finding IDs.
+- `--ci`, JSON output and non-TTY execution never prompt; Ink is used only for interactive TTY terminal output.
 
 ## Security note
 
@@ -102,5 +123,6 @@ Flagsmith Organisation API tokens are secrets. They must remain server-side/loca
 - `docs/ROADMAP.md` — delivery phases.
 - `docs/DECISIONS.md` — important engineering decisions.
 - `docs/phases/PHASE_0_FOUNDATION.md` — Phase 0 acceptance criteria.
+- `docs/MANUAL_SMOKE_TEST.md` — optional real-Flagsmith-account smoke test (no tokens included).
 - `docs/phases/PHASE_1_CLI_MVP.md` — Phase 1 CLI MVP specification.
 - `prompts/` — phase implementation prompts (1A complete; 1B and 1C planned).

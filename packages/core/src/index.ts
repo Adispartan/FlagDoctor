@@ -19,7 +19,7 @@ export { FlagsmithAdapter } from './flagsmith/FlagsmithAdapter.js';
 export type { FlagsmithAdapterOptions } from './flagsmith/FlagsmithAdapter.js';
 export { FlagsmithHttpClient, normalizeBaseUrl, readTokenFromEnv } from './flagsmith/client.js';
 export type { FetchLike, HttpClientOptions } from './flagsmith/client.js';
-export { FlagsmithAdapterError, redact } from './flagsmith/errors.js';
+export { FlagsmithAdapterError, errorMessage, redact } from './flagsmith/errors.js';
 export { buildFlagSnapshot, normalizeFeatureType } from './flagsmith/normalize.js';
 
 export {
@@ -27,3 +27,18 @@ export {
   loadFlagdoctorConfig,
   parseFlagdoctorConfig,
 } from './config/loadConfig.js';
+
+export { findingSchema, scanReportSchema } from '@flagdoctor/shared-types';
+export type {
+  Finding,
+  FlagdoctorConfig,
+  FlagReference,
+  FlagSnapshot,
+  ScanReport,
+} from '@flagdoctor/shared-types';
+export { evaluateFindings } from './rules/evaluate.js';
+export type { EvaluateOptions } from './rules/evaluate.js';
+export { runDiagnosticScan } from './engine/runScan.js';
+export type { RunScanOptions } from './engine/runScan.js';
+export { formatJsonReport } from './report/json.js';
+export { formatTerminalReport } from './report/terminal.js';
