@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@flagdoctor/shared-types": ["./packages/shared-types/src/index.ts"],
+      "@flagdoctor/core": ["./packages/core/src/index.ts"],
+      "@flagdoctor/cli": ["./packages/cli/src/index.ts"],
+      "@flagdoctor/api": ["./packages/api/src/index.ts"],
+      "@flagdoctor/web": ["./packages/web/src/index.ts"]
+    }
+  }
+}
