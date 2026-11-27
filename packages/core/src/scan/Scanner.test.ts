@@ -19,7 +19,9 @@ describe('scanSources — JavaScript', () => {
   it('extracts literal, constant and dynamic references with exact positions', async () => {
     const root = fixturePath('js');
     const source = await readFile(`${root}basic.js`, 'utf8');
-    const result = await scanSources({ provider: new LocalProvider({ root }) });
+    const result = await scanSources({
+      provider: new LocalProvider({ root, include: ['basic.js'] }),
+    });
 
     expect(result.references.map((reference) => reference.flagName)).toEqual([
       'literal_checkout',
@@ -91,7 +93,7 @@ describe('scanSources — TypeScript', () => {
 describe('scanSources — Java', () => {
   it('recognises only verified Flags methods on Flagsmith-backed receivers', async () => {
     const result = await scanSources({
-      provider: new LocalProvider({ root: fixturePath('java') }),
+      provider: new LocalProvider({ root: fixturePath('java'), include: ['Demo.java'] }),
     });
 
     expect(result.references.map((reference) => reference.flagName)).toEqual([
@@ -113,6 +115,78 @@ describe('scanSources — Java', () => {
     expect(
       result.references.some((reference) => reference.flagName === 'unrelated_java_call'),
     ).toBe(false);
+  });
+});
+
+describe('scanSources — constant hardening', () => {
+  it('resolves only const values and never let, var, reassigned or shadowed names', async () => {
+    const result = await scanSources({
+      provider: new LocalProvider({ root: fixturePath('js'), include: ['mutable.js'] }),
+    });
+
+    expect(result.references.map((reference) => reference.flagName)).toEqual([
+      null,
+      'const_flag',
+      null,
+      null,
+      null,
+      'const_flag',
+      null,
+      null,
+      null,
+    ]);
+    expect(result.references.map((reference) => reference.resolution)).toEqual([
+      'dynamic',
+      'constant',
+      'dynamic',
+      'dynamic',
+      'dynamic',
+      'constant',
+      'dynamic',
+      'dynamic',
+      'dynamic',
+    ]);
+    for (const rejected of [
+      'let_initial',
+      'var_initial',
+      'before_reassign',
+      'after_reassign',
+      'outer_shadow',
+    ]) {
+      expect(result.references.some((reference) => reference.flagName === rejected)).toBe(false);
+    }
+  });
+});
+
+describe('scanSources — Java receiver hardening', () => {
+  it('accepts only genuine Flags receivers from exact Flagsmith imports', async () => {
+    const result = await scanSources({
+      provider: new LocalProvider({ root: fixturePath('java'), include: ['ReceiverTypes.java'] }),
+    });
+
+    expect(result.references.map((reference) => reference.flagName)).toEqual([
+      'valid_flag',
+      'chained_valid_flag',
+      'final_local_flag',
+      null,
+    ]);
+    expect(result.references[2]?.resolution).toBe('constant');
+    expect(result.references[3]?.resolution).toBe('dynamic');
+    for (const rejected of [
+      'custom_flags_flag',
+      'feature_flags_flag',
+      'fake_factory_flag',
+      'mutable_java_flag',
+    ]) {
+      expect(result.references.some((reference) => reference.flagName === rejected)).toBe(false);
+    }
+  });
+
+  it('ignores SDK-looking calls when the exact Flags import is absent', async () => {
+    const result = await scanSources({
+      provider: new LocalProvider({ root: fixturePath('java'), include: ['NoSdkImport.java'] }),
+    });
+    expect(result.references).toEqual([]);
   });
 });
 

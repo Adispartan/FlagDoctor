@@ -1,43 +1,90 @@
 import type { ExpectedType, FlagReference } from '@flagdoctor/shared-types';
 import type { Node } from 'web-tree-sitter';
 import { buildConstantTable, resolveName, type ConstantTable } from '../constants.js';
-import { JAVA_SDK_IMPORTS, JAVA_SDK_METHODS } from '../sdkPatterns.js';
+import { JAVA_SDK_METHODS } from '../sdkPatterns.js';
 import { buildReference, walk, wrapperByName, type ExtractorContext } from './context.js';
 
 const FLAGS_FACTORIES = new Set(['getEnvironmentFlags', 'getIdentityFlags']);
+
+interface JavaSdkImports {
+  flagsType: string | null;
+  clientType: string | null;
+}
 
 function invocationName(node: Node): string | null {
   return node.type === 'method_invocation' ? (node.childForFieldName('name')?.text ?? null) : null;
 }
 
-function isFlagsFactory(node: Node | null): boolean {
-  const name = node ? invocationName(node) : null;
-  return name !== null && FLAGS_FACTORIES.has(name);
+/** Only exact Flagsmith imports are accepted; similar classes are not SDK types. */
+function importedSdkTypes(root: Node): JavaSdkImports {
+  const result: JavaSdkImports = { flagsType: null, clientType: null };
+  walk(root, (node) => {
+    if (node.type !== 'import_declaration') return;
+    let fqn = node.text.trim();
+    if (fqn.startsWith('import ')) fqn = fqn.slice(7).trim();
+    if (fqn.startsWith('static ')) fqn = fqn.slice(7).trim();
+    if (fqn.endsWith(';')) fqn = fqn.slice(0, -1).trim();
+    if (fqn === 'com.flagsmith.models.Flags') result.flagsType = 'Flags';
+    if (fqn === 'com.flagsmith.FlagsmithClient') result.clientType = 'FlagsmithClient';
+  });
+  return result;
 }
 
-function hasSdkImport(root: Node): boolean {
-  let found = false;
+function clientVariables(root: Node, clientType: string | null): Set<string> {
+  const names = new Set<string>();
+  if (!clientType) return names;
   walk(root, (node) => {
-    if (node.type === 'import_declaration') {
-      const text = node.text;
-      if (JAVA_SDK_IMPORTS.some((candidate) => text.includes(candidate))) found = true;
+    if (node.type === 'variable_declarator') {
+      const name = node.childForFieldName('name');
+      const type = node.parent?.childForFieldName('type')?.text.trim();
+      if (name?.type === 'identifier' && type === clientType) names.add(name.text);
+    }
+    if (node.type === 'formal_parameter') {
+      const name = node.childForFieldName('name');
+      const type = node.childForFieldName('type')?.text.trim();
+      if (name?.type === 'identifier' && type === clientType) names.add(name.text);
     }
   });
-  return found;
+  return names;
 }
 
-function flagsVariables(root: Node): Set<string> {
+/** Factory call is only trusted when invoked directly on a verified client variable. */
+function verifiedFactory(node: Node | null, clientVariablesInScope: Set<string>): boolean {
+  if (!node || node.type !== 'method_invocation') return false;
+  const name = invocationName(node);
+  if (!name || !FLAGS_FACTORIES.has(name)) return false;
+  const receiver = node.childForFieldName('object');
+  return receiver?.type === 'identifier' && clientVariablesInScope.has(receiver.text);
+}
+
+function flagsVariables(
+  root: Node,
+  imports: JavaSdkImports,
+  clientVariablesInScope: Set<string>,
+): Set<string> {
   const names = new Set<string>();
   walk(root, (node) => {
     if (node.type !== 'variable_declarator') return;
     const name = node.childForFieldName('name');
     if (name?.type !== 'identifier') return;
-    const declaredType = node.parent?.childForFieldName('type')?.text ?? '';
-    if (declaredType.includes('Flags') || isFlagsFactory(node.childForFieldName('value'))) {
+    const declaredType = node.parent?.childForFieldName('type')?.text.trim();
+    if (
+      declaredType === imports.flagsType ||
+      verifiedFactory(node.childForFieldName('value'), clientVariablesInScope)
+    ) {
       names.add(name.text);
     }
   });
   return names;
+}
+
+function isFlagsReceiver(
+  receiver: Node | null,
+  flagsVariablesInScope: Set<string>,
+  clientVariablesInScope: Set<string>,
+): boolean {
+  if (receiver?.type === 'identifier') return flagsVariablesInScope.has(receiver.text);
+  return verifiedFactory(receiver, clientVariablesInScope);
 }
 
 function declaredTypeOf(node: Node): string {
@@ -62,12 +109,14 @@ function inferExpectedType(node: Node, method: string): ExpectedType {
   return 'unknown';
 }
 
-/** AST-only extractor for verified Flagsmith Java SDK calls on Flags instances. */
+/** AST-only extractor for verified Flagsmith Java SDK calls on genuine Flags instances. */
 export function extractJavaReferences(root: Node, context: ExtractorContext): FlagReference[] {
-  if (!hasSdkImport(root) && context.wrappers.length === 0) return [];
+  const imports = importedSdkTypes(root);
+  if ((!imports.flagsType || !imports.clientType) && context.wrappers.length === 0) return [];
 
-  const variables = flagsVariables(root);
-  const table: ConstantTable = buildConstantTable(root);
+  const clients = clientVariables(root, imports.clientType);
+  const flags = flagsVariables(root, imports, clients);
+  const table: ConstantTable = buildConstantTable(root, 'java');
   const wrappers = wrapperByName(context);
   const references: FlagReference[] = [];
 
@@ -81,15 +130,7 @@ export function extractJavaReferences(root: Node, context: ExtractorContext): Fl
     if (!wrapper && !pattern) return;
 
     const receiver = node.childForFieldName('object');
-    if (
-      !wrapper &&
-      !(
-        (receiver?.type === 'identifier' && variables.has(receiver.text)) ||
-        isFlagsFactory(receiver)
-      )
-    ) {
-      return;
-    }
+    if (!wrapper && !isFlagsReceiver(receiver, flags, clients)) return;
 
     const argumentIndex = wrapper?.argumentIndex ?? 0;
     const nameNode = node.childForFieldName('arguments')?.namedChildren[argumentIndex] ?? null;

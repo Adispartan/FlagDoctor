@@ -11,6 +11,8 @@ const SCOPE_TYPES = new Set([
   'block',
 ]);
 
+export type ConstantLanguage = 'js' | 'java';
+
 /** Keyed by Tree-sitter node id: Node wrapper objects are not stable identities. */
 export type ConstantTable = Map<number, Map<string, string | null>>;
 
@@ -45,27 +47,86 @@ export function literalString(input: Node | null): string | null {
   return inner.includes('\\') ? null : inner;
 }
 
-/** Same-file, scope-aware constants. Conflicting values become ambiguous (null). */
-export function buildConstantTable(root: Node): ConstantTable {
+/** JavaScript/TypeScript: only `const` bindings are eligible; `let`/`var` are not. */
+function isImmutableJsDeclarator(node: Node): boolean {
+  const parent = node.parent;
+  return (
+    parent?.type === 'lexical_declaration' &&
+    parent.children.some((child) => child.type === 'const')
+  );
+}
+
+/** Java: only `final` field/local declarations are eligible. */
+function isImmutableJavaDeclarator(node: Node): boolean {
+  const parent = node.parent;
+  if (
+    !parent ||
+    (parent.type !== 'field_declaration' && parent.type !== 'local_variable_declaration')
+  ) {
+    return false;
+  }
+  const modifiers = parent.namedChildren.find((child) => child.type === 'modifiers');
+  return modifiers?.children.some((child) => child.type === 'final') ?? false;
+}
+
+/**
+ * Same-file, scope-aware bindings. Every declaration is recorded, using null
+ * for unknown/mutable/ambiguous bindings so that shadowing blocks an outer
+ * constant rather than falling through to it.
+ */
+export function buildConstantTable(root: Node, language: ConstantLanguage): ConstantTable {
   const table: ConstantTable = new Map();
+
+  const bind = (name: string, scope: Node, value: string | null): void => {
+    const scoped = table.get(scope.id) ?? new Map<string, string | null>();
+    scoped.set(name, previousValue(scoped, name, value));
+    table.set(scope.id, scoped);
+  };
 
   const visit = (node: Node): void => {
     if (node.type === 'variable_declarator') {
       const name = node.childForFieldName('name');
-      const value = literalString(node.childForFieldName('value'));
-      if (name?.type === 'identifier' && value !== null) {
-        const scope = nearestScope(node);
-        const scoped = table.get(scope.id) ?? new Map<string, string | null>();
-        const previous = scoped.get(name.text);
-        scoped.set(name.text, previous === undefined || previous === value ? value : null);
-        table.set(scope.id, scoped);
+      if (name?.type === 'identifier') {
+        const provablyImmutable =
+          language === 'js' ? isImmutableJsDeclarator(node) : isImmutableJavaDeclarator(node);
+        const value = provablyImmutable ? literalString(node.childForFieldName('value')) : null;
+        bind(name.text, nearestScope(node), value);
       }
     }
+
+    // Parameters shadow outer bindings but are never constants.
+    if (language === 'js' && node.type === 'formal_parameters') {
+      for (const child of node.namedChildren) {
+        const pattern = child.type === 'identifier' ? child : child.childForFieldName('pattern');
+        if (pattern?.type === 'identifier') bind(pattern.text, nearestScope(node), null);
+      }
+    }
+    if (language === 'java' && node.type === 'formal_parameter') {
+      const name = node.childForFieldName('name');
+      if (name?.type === 'identifier') bind(name.text, nearestScope(node), null);
+    }
+
+    // Any assignment makes the binding uncertain in that scope.
+    if (node.type === 'assignment_expression') {
+      const left = node.childForFieldName('left') ?? node.namedChildren[0];
+      if (left?.type === 'identifier') bind(left.text, nearestScope(node), null);
+    }
+
     for (const child of node.namedChildren) visit(child);
   };
 
   visit(root);
   return table;
+}
+
+function previousValue(
+  scoped: Map<string, string | null>,
+  name: string,
+  value: string | null,
+): string | null {
+  if (!scoped.has(name)) return value;
+  const previous = scoped.get(name) ?? null;
+  return previous === value ? value : null;
 }
 
 export interface ResolvedName {
@@ -82,9 +143,12 @@ export function resolveName(node: Node, table: ConstantTable): ResolvedName | nu
 
   let scope: Node | null = nearestScope(node);
   while (scope) {
-    const found = table.get(scope.id)?.get(node.text);
-    if (found !== undefined) {
-      return found === null ? null : { value: found, resolution: 'constant' };
+    const scoped = table.get(scope.id);
+    if (scoped?.has(node.text)) {
+      const found = scoped.get(node.text);
+      return found === null || found === undefined
+        ? null
+        : { value: found, resolution: 'constant' };
     }
     if (scope.type === 'program') break;
     scope = outerScope(scope);

@@ -98,7 +98,7 @@ export function extractJsTsReferences(root: Node, context: ExtractorContext): Fl
   const { receivers } = sdkBindings(root);
   if (receivers.size === 0 && context.wrappers.length === 0) return [];
 
-  const table: ConstantTable = buildConstantTable(root);
+  const table: ConstantTable = buildConstantTable(root, 'js');
   const wrappers = wrapperByName(context);
   const references: FlagReference[] = [];
 
