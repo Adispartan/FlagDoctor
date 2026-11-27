@@ -32,7 +32,9 @@ The CLI, dashboard and CI must share the same core engine. See `docs/ARCHITECTUR
 
 ## Development status
 
-Phase 0 (Project Foundation) is complete: the npm workspace, strict shared TypeScript configuration, thin package scaffolds, foundational shared contracts, quality tooling and safe environment conventions are in place. No scanner, Flagsmith integration, rule, CLI command or dashboard feature has been implemented yet. See `docs/ROADMAP.md` and `docs/phases/PHASE_0_FOUNDATION.md`.
+Phase 0 (Project Foundation) is complete: the npm workspace, strict shared TypeScript configuration, thin package scaffolds, foundational shared contracts, quality tooling and safe environment conventions are in place. See `docs/ROADMAP.md` and `docs/phases/PHASE_0_FOUNDATION.md`.
+
+Phase 1A (local source provider + Flagsmith snapshot foundation) is also complete: `@flagdoctor/core` provides a read-only `LocalProvider` and a Flagsmith Management API adapter that returns normalized snapshots. Scanner, diagnostic rules, CLI commands and dashboard features remain out of scope until later Phase 1 prompts.
 
 ## Prerequisites
 
@@ -69,7 +71,14 @@ packages/
 └── web/            # @flagdoctor/web — dashboard scaffold (placeholder)
 ```
 
-Each package has a clearly labelled placeholder export and one smoke test. Framework dependencies (React, Fastify, Commander, Ink) and product modules are intentionally deferred to the phases that need them.
+Each package retains its Phase 0 smoke test. Framework dependencies (React, Fastify, Commander, Ink) and product modules are intentionally deferred to the phases that need them.
+
+## Phase 1A foundation
+
+- `LocalProvider` lists stable, POSIX-relative source files; it respects `.gitignore`, include/exclude patterns, file-size/file-count limits and never follows symlinks or executes repository code.
+- `FlagsmithAdapter` reads only Management API GET routes (`/projects/`, `/environments/`, `/projects/{id}/features/`, `/environments/{api_key}/featurestates/`) and normalizes them into `FlagSnapshot`.
+- `flagdoctor.yaml` accepts only `repository.root/include/exclude` and `flagsmith.baseUrl/project/environment`. Secret-looking keys are rejected; supply the Organisation API token through `FLAGSMITH_TOKEN` in the environment only.
+- Raw API DTOs stay private to the adapter. Errors are typed and token values are redacted from messages and serialized errors.
 
 ## Security note
 

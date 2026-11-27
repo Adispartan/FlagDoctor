@@ -19,3 +19,131 @@ export type ReferenceResolution = z.infer<typeof referenceResolutionSchema>;
 /** Origin of a diagnostic finding. */
 export const findingOriginSchema = z.enum(['ast', 'llm', 'snapshot']);
 export type FindingOrigin = z.infer<typeof findingOriginSchema>;
+
+/** Default hosted Flagsmith Management API prefix (API routes live under /api/v1). */
+export const DEFAULT_FLAGSMITH_BASE_URL = 'https://api.flagsmith.com/api/v1';
+
+/** Feature type as reported by the Flagsmith Management API. */
+export const featureTypeSchema = z.enum(['STANDARD', 'MULTIVARIATE', 'unknown']);
+export type FeatureType = z.infer<typeof featureTypeSchema>;
+
+/** Options accepted by a source provider; defaults are applied by the provider. */
+export const sourceProviderOptionsSchema = z
+  .object({
+    root: z.string().min(1).optional(),
+    include: z.array(z.string().min(1)).default([]),
+    exclude: z.array(z.string().min(1)).default([]),
+    maxFiles: z.number().int().positive().default(2000),
+    maxFileBytes: z.number().int().positive().default(2_000_000),
+    respectGitignore: z.boolean().default(true),
+  })
+  .strict();
+export type SourceProviderOptions = z.input<typeof sourceProviderOptionsSchema>;
+export type ResolvedSourceProviderOptions = z.infer<typeof sourceProviderOptionsSchema>;
+
+/** Stable metadata for one source file, with a POSIX-style relative path. */
+export const sourceFileSchema = z.object({
+  relativePath: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative(),
+  extension: z.string(),
+  modifiedAt: z.string().nullable(),
+});
+export type SourceFile = z.infer<typeof sourceFileSchema>;
+
+/** Flagsmith connection settings. The secret token is never part of this schema. */
+export const flagsmithConfigSchema = z
+  .object({
+    baseUrl: z.string().min(1).default(DEFAULT_FLAGSMITH_BASE_URL),
+    project: z.union([z.string().min(1), z.number().int().positive()]),
+    environment: z.string().min(1),
+    timeoutMs: z.number().int().positive().default(10_000),
+    maxRetries: z.number().int().min(0).max(5).default(2),
+    retryDelayMs: z.number().int().nonnegative().default(250),
+  })
+  .strict();
+export type FlagsmithConfig = z.infer<typeof flagsmithConfigSchema>;
+export type FlagsmithConfigInput = z.input<typeof flagsmithConfigSchema>;
+
+/** Redacted, typed error information returned by the Flagsmith adapter. */
+export const adapterErrorKindSchema = z.enum([
+  'configuration',
+  'authentication',
+  'authorization',
+  'not_found',
+  'rate_limited',
+  'timeout',
+  'network',
+  'invalid_response',
+  'server',
+]);
+export type AdapterErrorKind = z.infer<typeof adapterErrorKindSchema>;
+
+export const adapterErrorSchema = z.object({
+  kind: adapterErrorKindSchema,
+  status: z.number().int().nullable(),
+  message: z.string(),
+});
+export type AdapterError = z.infer<typeof adapterErrorSchema>;
+
+/** Environment-default state for one feature. valueAvailable=false means unknown. */
+export const featureEnvironmentStateSchema = z.object({
+  environmentId: z.number().int().nullable(),
+  enabled: z.boolean(),
+  value: z.unknown().optional(),
+  valueAvailable: z.boolean(),
+});
+export type FeatureEnvironmentState = z.infer<typeof featureEnvironmentStateSchema>;
+
+/** A normalized feature; environments are keyed by client-side environment key. */
+export const normalizedFeatureSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  type: featureTypeSchema,
+  archived: z.boolean(),
+  defaultEnabled: z.boolean().nullable(),
+  environments: z.record(z.string(), featureEnvironmentStateSchema.nullable()),
+});
+export type NormalizedFeature = z.infer<typeof normalizedFeatureSchema>;
+
+/** Read-only snapshot of a selected Flagsmith project/environment. */
+export const flagSnapshotSchema = z.object({
+  project: z.object({
+    id: z.number().int(),
+    name: z.string(),
+    uuid: z.string().nullable(),
+  }),
+  environment: z.object({
+    id: z.number().int(),
+    key: z.string(),
+    name: z.string(),
+  }),
+  fetchedAt: z.string(),
+  features: z.record(z.string(), normalizedFeatureSchema),
+});
+export type FlagSnapshot = z.infer<typeof flagSnapshotSchema>;
+
+/**
+ * Safe `flagdoctor.yaml` fields. Unknown keys are rejected so secrets such as
+ * `token`, `apiKey` or `password` can never be accepted from a config file.
+ */
+export const flagdoctorConfigSchema = z
+  .object({
+    version: z.literal(1).optional(),
+    repository: z
+      .object({
+        root: z.string().min(1).default('.'),
+        include: z.array(z.string().min(1)).default([]),
+        exclude: z.array(z.string().min(1)).default([]),
+      })
+      .strict()
+      .default({ root: '.', include: [], exclude: [] }),
+    flagsmith: z
+      .object({
+        baseUrl: z.string().min(1).optional(),
+        project: z.union([z.string().min(1), z.number().int().positive()]),
+        environment: z.string().min(1),
+      })
+      .strict(),
+  })
+  .strict();
+export type FlagdoctorConfig = z.infer<typeof flagdoctorConfigSchema>;

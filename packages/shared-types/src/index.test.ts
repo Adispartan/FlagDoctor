@@ -3,8 +3,11 @@ import {
   confidenceSchema,
   expectedTypeSchema,
   findingOriginSchema,
+  flagSnapshotSchema,
+  flagdoctorConfigSchema,
   referenceResolutionSchema,
   severitySchema,
+  sourceProviderOptionsSchema,
 } from '@flagdoctor/shared-types';
 
 describe('foundational shared contracts', () => {
@@ -33,5 +36,50 @@ describe('foundational shared contracts', () => {
   it('accepts each documented finding origin', () => {
     expect(findingOriginSchema.options).toEqual(['ast', 'llm', 'snapshot']);
     expect(findingOriginSchema.safeParse('runtime').success).toBe(false);
+  });
+});
+
+describe('Phase 1A shared contracts', () => {
+  it('applies source provider defaults', () => {
+    expect(sourceProviderOptionsSchema.parse({})).toEqual({
+      include: [],
+      exclude: [],
+      maxFiles: 2000,
+      maxFileBytes: 2_000_000,
+      respectGitignore: true,
+    });
+  });
+
+  it('validates a normalized snapshot', () => {
+    const result = flagSnapshotSchema.safeParse({
+      project: { id: 1, name: 'payments', uuid: null },
+      environment: { id: 2, key: 'env_key', name: 'production' },
+      fetchedAt: '2026-11-27T00:00:00.000Z',
+      features: {
+        flag: {
+          id: 3,
+          name: 'flag',
+          type: 'STANDARD',
+          archived: false,
+          defaultEnabled: true,
+          environments: {
+            env_key: { environmentId: 2, enabled: true, value: 'on', valueAvailable: true },
+          },
+        },
+      },
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects secrets in flagdoctor config schemas', () => {
+    const base = { flagsmith: { project: 1, environment: 'production' } };
+    expect(flagdoctorConfigSchema.safeParse(base).success).toBe(true);
+    expect(flagdoctorConfigSchema.safeParse({ ...base, token: 'secret' }).success).toBe(false);
+    expect(
+      flagdoctorConfigSchema.safeParse({
+        ...base,
+        flagsmith: { ...base.flagsmith, apiKey: 'secret' },
+      }).success,
+    ).toBe(false);
   });
 });
