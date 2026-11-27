@@ -18,11 +18,11 @@ import {
   type FlagdoctorConfig,
 } from '@flagdoctor/core';
 
-/** Placeholder retained from Phase 0 smoke tests. */
-export const CLI_PHASE = 'foundation' as const;
+/** Descriptor for the implemented Phase 1C CLI. */
+export const CLI_PHASE = 'phase-1c' as const;
 
 export function describeCli(): string {
-  return `@flagdoctor/cli (${CLI_PHASE})`;
+  return `@flagdoctor/cli (${CLI_PHASE}: init and scan)`;
 }
 
 const INIT_YAML = `# FlagDoctor configuration (no secrets belong in this file)
@@ -163,7 +163,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
         if (plain) stdout(`${text}\n`);
         else renderInteractive(text);
 
-        exitCode = report.status === 'failed' ? 2 : report.summary.errors > 0 ? 1 : 0;
+        exitCode = report.status !== 'completed' ? 2 : report.summary.errors > 0 ? 1 : 0;
       } catch (error) {
         stderr(`FlagDoctor: ${redact(errorMessage(error), [env.FLAGSMITH_TOKEN ?? ''])}\n`);
         exitCode = 2;

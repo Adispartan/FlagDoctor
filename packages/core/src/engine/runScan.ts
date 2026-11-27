@@ -72,13 +72,18 @@ export async function runDiagnosticScan(options: RunScanOptions): Promise<ScanRe
         })
       : [];
 
+  const incompleteScan = scan.diagnostics.some(
+    (diagnostic) => diagnostic.kind === 'parse_error' || diagnostic.kind === 'read_error',
+  );
+  const status = scanError ? 'failed' : incompleteScan ? 'partial' : 'completed';
+
   const errors = findings.filter((finding) => finding.severity === 'error').length;
   const warnings = findings.filter((finding) => finding.severity === 'warning').length;
   const info = findings.filter((finding) => finding.severity === 'info').length;
 
   return {
     schemaVersion: 1,
-    status: scanError ? 'failed' : 'completed',
+    status,
     project: snapshot ? { id: snapshot.project.id, name: snapshot.project.name } : null,
     environment: options.environment,
     fetchedAt: snapshot?.fetchedAt ?? null,

@@ -187,7 +187,7 @@ export type ScanDiagnostic = z.infer<typeof scanDiagnosticSchema>;
 /** Versioned, stable JSON output suitable for CI. */
 export const scanReportSchema = z.object({
   schemaVersion: z.literal(1),
-  status: z.enum(['completed', 'failed']),
+  status: z.enum(['completed', 'partial', 'failed']),
   project: z.object({ id: z.number().int(), name: z.string() }).nullable(),
   environment: z.string(),
   fetchedAt: z.string().nullable(),

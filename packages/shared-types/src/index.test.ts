@@ -65,6 +65,41 @@ describe('Phase 1C reporting contracts', () => {
     expect(findingSchema.safeParse({ ...finding, ruleId: 'FD003' }).success).toBe(false);
   });
 
+  it('accepts complete, partial and failed scan statuses', () => {
+    for (const status of ['completed', 'partial', 'failed']) {
+      expect(
+        scanReportSchema.safeParse({
+          schemaVersion: 1,
+          status,
+          project: null,
+          environment: 'production',
+          fetchedAt: null,
+          repository: null,
+          commit: null,
+          summary: { errors: 0, warnings: 0, info: 0, total: 0, scannedFiles: 0, skippedFiles: 0 },
+          findings: [],
+          diagnostics: [],
+          error: null,
+        }).success,
+      ).toBe(true);
+    }
+    expect(
+      scanReportSchema.safeParse({
+        schemaVersion: 1,
+        status: 'unknown',
+        project: null,
+        environment: 'production',
+        fetchedAt: null,
+        repository: null,
+        commit: null,
+        summary: { errors: 0, warnings: 0, info: 0, total: 0, scannedFiles: 0, skippedFiles: 0 },
+        findings: [],
+        diagnostics: [],
+        error: null,
+      }).success,
+    ).toBe(false);
+  });
+
   it('validates a complete scan report', () => {
     expect(
       scanReportSchema.safeParse({

@@ -56,6 +56,61 @@ const snapshot: FlagSnapshot = {
         env_key: { environmentId: 2, enabled: true, value: '12', valueAvailable: true },
       },
     },
+    bool_string_value: {
+      id: 15,
+      name: 'bool_string_value',
+      type: 'STANDARD',
+      archived: false,
+      defaultEnabled: true,
+      environments: {
+        env_key: { environmentId: 2, enabled: true, value: 'false', valueAvailable: true },
+      },
+    },
+    bool_number_value: {
+      id: 16,
+      name: 'bool_number_value',
+      type: 'STANDARD',
+      archived: false,
+      defaultEnabled: true,
+      environments: {
+        env_key: { environmentId: 2, enabled: true, value: 42, valueAvailable: true },
+      },
+    },
+    bool_json_value: {
+      id: 17,
+      name: 'bool_json_value',
+      type: 'STANDARD',
+      archived: false,
+      defaultEnabled: true,
+      environments: {
+        env_key: {
+          environmentId: 2,
+          enabled: true,
+          value: { colour: 'blue' },
+          valueAvailable: true,
+        },
+      },
+    },
+    null_value: {
+      id: 18,
+      name: 'null_value',
+      type: 'STANDARD',
+      archived: false,
+      defaultEnabled: true,
+      environments: {
+        env_key: { environmentId: 2, enabled: true, value: null, valueAvailable: true },
+      },
+    },
+    unavailable_value: {
+      id: 19,
+      name: 'unavailable_value',
+      type: 'STANDARD',
+      archived: false,
+      defaultEnabled: true,
+      environments: {
+        env_key: { environmentId: 2, enabled: true, valueAvailable: false },
+      },
+    },
   },
 };
 
@@ -150,6 +205,51 @@ describe('FD004 type mismatch', () => {
   it('never reports disabled flags as errors', () => {
     const findings = evaluate([reference('disabled_flag', 'number', { method: 'getValue' })]);
     expect(findings.every((finding) => finding.severity !== 'error')).toBe(true);
+  });
+
+  it('is eligible for Java getFeatureValue but not for getFlag', () => {
+    const javaValue = reference('numeric_value', 'number', {
+      method: 'getFeatureValue',
+      sdk: 'flagsmith-java-client',
+    });
+    expect(evaluate([javaValue]).map((finding) => finding.ruleId)).toContain('FD004');
+
+    const javaFlag = reference('numeric_value', 'number', {
+      method: 'getFlag',
+      sdk: 'flagsmith-java-client',
+    });
+    expect(evaluate([javaFlag]).map((finding) => finding.ruleId)).not.toContain('FD004');
+  });
+
+  it('ignores null and unavailable values conservatively', () => {
+    const refs = [
+      reference('null_value', 'boolean', { method: 'getValue' }),
+      reference('unavailable_value', 'boolean', { method: 'getValue' }),
+    ];
+    expect(evaluate(refs).map((finding) => finding.ruleId)).not.toContain('FD004');
+  });
+
+  it('never emits FD004 for enabled-state checks with string, number or JSON values', () => {
+    const flags = ['bool_string_value', 'bool_number_value', 'bool_json_value'];
+    const jsReferences = flags.map((name) =>
+      reference(name, 'boolean', { method: 'hasFeature', sdk: 'flagsmith-js-client' }),
+    );
+    const javaReferences = flags.map((name) =>
+      reference(name, 'boolean', {
+        method: 'isFeatureEnabled',
+        sdk: 'flagsmith-java-client',
+      }),
+    );
+    expect(evaluate(jsReferences).map((finding) => finding.ruleId)).not.toContain('FD004');
+    expect(evaluate(javaReferences).map((finding) => finding.ruleId)).not.toContain('FD004');
+  });
+
+  it('never emits FD004 for unknown or ambiguous method semantics', () => {
+    const ambiguous = reference('numeric_value', 'number', {
+      method: 'customWrapper',
+      sdk: 'registered-wrapper',
+    });
+    expect(evaluate([ambiguous]).map((finding) => finding.ruleId)).not.toContain('FD004');
   });
 });
 

@@ -43,7 +43,7 @@ Automated tests are offline and never require credentials. This optional guide l
    node <repo>/packages/cli/dist/index.js scan --env production --format json
    ```
 
-   Expect exit code `0` when only info/warning findings exist, `1` for confirmed errors (FD001/FD002), and `2` for configuration, credential or API failures.
+   Expect exit code `0` for a completed scan with only info/warning findings, `1` for confirmed errors (FD001/FD002) in a completed scan, and `2` for configuration, credential or API failures. A scan with source parse/read errors is reported as `status: "partial"` and also returns `2`; check the diagnostics section before trusting its findings.
 
 6. To verify FD001/FD002 intentionally, reference a flag name that does not exist and one that is archived in the selected environment. To verify disabled flags are not errors, disable a referenced flag and confirm no error-severity finding is produced for it.
 

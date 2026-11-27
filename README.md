@@ -69,7 +69,7 @@ npm run flagdoctor -- scan --env production
 npm run flagdoctor -- scan --env production --format json
 ```
 
-The `FLAGSMITH_TOKEN` environment variable is required for `scan`; `init` never writes it to `flagdoctor.yaml`. Exit codes: `0` clean/warning/info only, `1` confirmed errors, `2` configuration, credential or API failure. See `docs/MANUAL_SMOKE_TEST.md` for an optional real-account check.
+The `FLAGSMITH_TOKEN` environment variable is required for `scan`; `init` never writes it to `flagdoctor.yaml`. Exit codes: `0` clean completed scan with warning/info only, `1` confirmed errors in a completed scan, `2` configuration/credential/API failure or incomplete (`partial`) source analysis. See `docs/MANUAL_SMOKE_TEST.md` for an optional real-account check.
 
 Individual packages also expose `build` and `typecheck` scripts, for example `npm run build --workspace @flagdoctor/core`. All agents must also follow `AGENTS.md`, which documents the mandatory Git commit and push workflow.
 
@@ -105,7 +105,9 @@ All packages retain their Phase 0 smoke tests. `api` and `web` remain placeholde
 ## Phase 1C diagnostics and CLI
 
 - `evaluateFindings()` applies FD001 (missing flag, high-confidence error with close-name suggestion), FD002 (archived reference, error), FD004 (demonstrably incompatible value type, warning) and FD006 (dynamic reference, info). Disabled flags are never errors.
+- FD004 is method-aware: it is evaluated only for value-reading methods (`getValue`, `getFeatureValue`). Enabled-state checks (`hasFeature`, `isFeatureEnabled`), object-returning `getFlag`, and unknown methods never produce type-mismatch findings.
 - A failed, partial or malformed snapshot produces exit code `2` with **no** rule findings, so missing-flag findings cannot be inferred from absent data.
+- Source parse/read errors mark the report `status: "partial"` (preserving diagnostics) and return exit code `2`; a clean completed scan is required for exit code `0`.
 - `--env` selects a configured environment alias and resolves it through `flagsmith.environments`; branch names are never assumed to equal Flagsmith environments.
 - `formatJsonReport()` and `formatTerminalReport()` both consume the same schema-validated `ScanReport`/`Finding[]`; JSON is versioned (`schemaVersion: 1`) and includes stable finding IDs.
 - `--ci`, JSON output and non-TTY execution never prompt; Ink is used only for interactive TTY terminal output.

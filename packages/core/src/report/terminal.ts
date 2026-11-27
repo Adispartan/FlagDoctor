@@ -4,13 +4,20 @@ import type { ScanReport } from '@flagdoctor/shared-types';
 export function formatTerminalReport(report: ScanReport): string {
   const lines: string[] = [];
   const project = report.project ? `${report.project.name} (#${report.project.id})` : 'n/a';
-  lines.push(`FlagDoctor scan — environment: ${report.environment}`);
+  lines.push(`FlagDoctor scan — environment: ${report.environment} | status: ${report.status}`);
   lines.push(
     `Project: ${project} | fetched: ${report.fetchedAt ?? 'n/a'} | repository: ${report.repository ?? 'n/a'} | commit: ${report.commit ?? 'n/a'}`,
   );
   lines.push(
     `Files: ${report.summary.scannedFiles} scanned, ${report.summary.skippedFiles} skipped | Findings: ${report.summary.errors} errors, ${report.summary.warnings} warnings, ${report.summary.info} info`,
   );
+
+  if (report.status === 'partial') {
+    lines.push('');
+    lines.push(
+      `Scan incomplete: ${report.diagnostics.length} source diagnostic(s); findings may be incomplete.`,
+    );
+  }
 
   if (report.error) {
     lines.push('');

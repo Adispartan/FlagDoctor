@@ -170,6 +170,7 @@ describe('flagdoctor scan — offline end-to-end', () => {
     expect(jsonCode).toBe(1);
     expect(terminalCode).toBe(1);
     const report = scanReportSchema.parse(JSON.parse(jsonOutput.out()));
+    expect(report.status).toBe('completed');
     expect(report.summary).toMatchObject({ errors: 2, warnings: 1, info: 1, total: 4 });
     expect(report.error).toBeNull();
     expect(jsonOutput.out()).not.toContain(TOKEN);
@@ -217,6 +218,33 @@ describe('flagdoctor scan — offline end-to-end', () => {
     expect(report.findings).toEqual([]);
     expect(report.error).toMatchObject({ kind: 'authentication' });
     expect(JSON.stringify(report)).not.toContain(TOKEN);
+  });
+
+  it('marks scans with malformed sources as partial and exits 2', async () => {
+    const partialRoot = fileURLToPath(new URL('../test/fixtures/partial/', import.meta.url));
+    const output = capture();
+    const { fetchImpl } = makeFetch({ clean: true });
+    const code = await runCli(
+      ['scan', '--env', 'production', '--format', 'json', '--root', partialRoot],
+      baseDeps(output, fetchImpl),
+    );
+    expect(code).toBe(2);
+    const report = scanReportSchema.parse(JSON.parse(output.out()));
+    expect(report.status).toBe('partial');
+    expect(report.diagnostics.some((diagnostic) => diagnostic.kind === 'parse_error')).toBe(true);
+  });
+
+  it('prints an explicit incomplete warning in terminal output', async () => {
+    const partialRoot = fileURLToPath(new URL('../test/fixtures/partial/', import.meta.url));
+    const output = capture();
+    const { fetchImpl } = makeFetch({ clean: true });
+    const code = await runCli(
+      ['scan', '--env', 'production', '--ci', '--root', partialRoot],
+      baseDeps(output, fetchImpl),
+    );
+    expect(code).toBe(2);
+    expect(output.out()).toContain('status: partial');
+    expect(output.out()).toContain('Scan incomplete');
   });
 
   it('runs in plain non-interactive mode with --ci', async () => {

@@ -90,6 +90,13 @@ function closeName(flagName: string, snapshot: FlagSnapshot): string | null {
   return best !== null && bestDistance <= threshold ? best : null;
 }
 
+/**
+ * Verified SDK semantics: these methods read the remote configuration value.
+ * Enabled-state checks (hasFeature / isFeatureEnabled) and object-returning
+ * calls (getFlag) must never be compared against that value.
+ */
+const VALUE_READING_METHODS = new Set(['getValue', 'getFeatureValue']);
+
 /** Conservative: only clearly impossible primitive/object combinations. */
 function demonstrablyIncompatible(expected: ExpectedType, value: unknown): boolean {
   const valueType = typeof value;
@@ -168,21 +175,23 @@ export function evaluateFindings(options: EvaluateOptions): Finding[] {
       );
     }
 
-    if (reference.expectedType !== 'unknown') {
+    if (reference.expectedType !== 'unknown' && VALUE_READING_METHODS.has(reference.method)) {
       const state = feature.environments[environmentKey] ?? null;
       if (
         state &&
         state.valueAvailable &&
+        state.value !== null &&
+        state.value !== undefined &&
         demonstrablyIncompatible(reference.expectedType, state.value)
       ) {
-        const actual = state.value === null ? 'null' : typeof state.value;
+        const actual = typeof state.value;
         findings.push(
           toFinding(
             reference,
             'FD004',
             'warning',
             'high',
-            `Code expects ${reference.expectedType}, but the configured value is ${actual}.`,
+            `Code expects ${reference.expectedType}, but ${reference.method} would read a ${actual} value.`,
             'Confirm the SDK conversion semantics or update the configured value.',
             'snapshot',
             options.environment,
