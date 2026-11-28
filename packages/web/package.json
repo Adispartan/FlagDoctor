@@ -23,9 +23,11 @@
   },
   "dependencies": {
     "@flagdoctor/core": "*",
+    "@flagdoctor/shared-types": "*",
     "gsap": "^3.15.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
     "three": "^0.187.0"
   },
   "devDependencies": {

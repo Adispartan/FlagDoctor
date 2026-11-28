@@ -1,12 +1,87 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { NODE_DETAILS, type NodeDetail } from '../data.js';
+import type { Theme } from '../theme/storage.js';
 
 interface FlagNetwork3DProps {
   readonly progress: number;
   readonly reducedMotion: boolean;
   readonly active: boolean;
+  readonly theme: Theme;
   readonly onSelect: (detail: NodeDetail | null) => void;
+}
+
+interface NetworkPalette {
+  readonly core: number;
+  readonly inner: number;
+  readonly halo: number;
+  readonly healthy: number;
+  readonly warning: number;
+  readonly error: number;
+  readonly dynamic: number;
+  readonly line: number;
+  readonly ring: number;
+  readonly particles: number;
+}
+
+const PALETTES: Record<Theme, NetworkPalette> = {
+  dark: {
+    core: 0xb8ff3d,
+    inner: 0xb8ff3d,
+    halo: 0x5fd7d0,
+    healthy: 0xb8ff3d,
+    warning: 0xffb547,
+    error: 0xff5f56,
+    dynamic: 0x5fd7d0,
+    line: 0x5fd7d0,
+    ring: 0xb8ff3d,
+    particles: 0x5fd7d0,
+  },
+  light: {
+    core: 0x477a19,
+    inner: 0xa3e635,
+    halo: 0x087e8b,
+    healthy: 0x287a42,
+    warning: 0x9a5b08,
+    error: 0xb42318,
+    dynamic: 0x087e8b,
+    line: 0x477a19,
+    ring: 0x477a19,
+    particles: 0x087e8b,
+  },
+};
+
+interface NetworkMaterials {
+  readonly core: THREE.MeshBasicMaterial;
+  readonly inner: THREE.MeshBasicMaterial;
+  readonly halo: THREE.MeshBasicMaterial;
+  readonly ring: THREE.MeshBasicMaterial;
+  readonly particles: THREE.PointsMaterial;
+  readonly nodes: Array<{
+    readonly material: THREE.MeshBasicMaterial;
+    readonly line: THREE.LineBasicMaterial;
+    readonly status: NodeDetail['status'];
+  }>;
+}
+
+function applyPalette(materials: NetworkMaterials, palette: NetworkPalette): void {
+  materials.core.color.setHex(palette.core);
+  materials.inner.color.setHex(palette.inner);
+  materials.halo.color.setHex(palette.halo);
+  materials.ring.color.setHex(palette.ring);
+  materials.particles.color.setHex(palette.particles);
+  for (const node of materials.nodes) {
+    node.material.color.setHex(
+      node.status === 'error'
+        ? palette.error
+        : node.status === 'warning'
+          ? palette.warning
+          : node.status === 'dynamic'
+            ? palette.dynamic
+            : palette.healthy,
+    );
+    node.line.color.setHex(palette.line);
+  }
 }
 
 interface HoverState {
@@ -71,17 +146,21 @@ export default function FlagNetwork3D({
   progress,
   reducedMotion,
   active,
+  theme,
   onSelect,
 }: FlagNetwork3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef(progress);
   const activeRef = useRef(active);
   const selectRef = useRef(onSelect);
+  const themeRef = useRef(theme);
+  const materialsRef = useRef<NetworkMaterials | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
   progressRef.current = progress;
   activeRef.current = active;
   selectRef.current = onSelect;
+  themeRef.current = theme;
 
   useEffect(() => setSupported(hasWebGL()), []);
 
@@ -103,9 +182,10 @@ export default function FlagNetwork3D({
     camera.position.set(0, 0, 8);
     const world = new THREE.Group();
     scene.add(world);
+    const initial = PALETTES[themeRef.current];
 
     const coreMaterial = new THREE.MeshBasicMaterial({
-      color: 0xb8ff3d,
+      color: initial.core,
       wireframe: true,
       transparent: true,
       opacity: 0.85,
@@ -114,21 +194,19 @@ export default function FlagNetwork3D({
     world.add(core);
 
     const innerMaterial = new THREE.MeshBasicMaterial({
-      color: 0xb8ff3d,
+      color: initial.inner,
       transparent: true,
       opacity: 0.09,
     });
     world.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), innerMaterial));
 
-    const halo = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.24, 0),
-      new THREE.MeshBasicMaterial({
-        color: 0x5fd7d0,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.16,
-      }),
-    );
+    const haloMaterial = new THREE.MeshBasicMaterial({
+      color: initial.halo,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.16,
+    });
+    const halo = new THREE.Mesh(new THREE.IcosahedronGeometry(1.24, 0), haloMaterial);
     world.add(halo);
 
     const nodes: Array<{
@@ -152,12 +230,12 @@ export default function FlagNetwork3D({
       const detail = NODE_DETAILS[index % NODE_DETAILS.length]!;
       const colour =
         detail.status === 'error'
-          ? 0xff5f56
+          ? initial.error
           : detail.status === 'warning'
-            ? 0xffb547
+            ? initial.warning
             : detail.status === 'dynamic'
-              ? 0x5fd7d0
-              : 0xb8ff3d;
+              ? initial.dynamic
+              : initial.healthy;
       const material = new THREE.MeshBasicMaterial({
         color: colour,
         transparent: true,
@@ -169,7 +247,7 @@ export default function FlagNetwork3D({
       world.add(mesh);
 
       const lineMaterial = new THREE.LineBasicMaterial({
-        color: 0x5fd7d0,
+        color: initial.line,
         transparent: true,
         opacity: 0.18,
       });
@@ -181,10 +259,12 @@ export default function FlagNetwork3D({
       nodes.push({ mesh, line, phase: index * 0.7, detail });
     }
 
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(2.72, 0.012, 6, 96),
-      new THREE.MeshBasicMaterial({ color: 0xb8ff3d, transparent: true, opacity: 0.55 }),
-    );
+    const ringMaterial = new THREE.MeshBasicMaterial({
+      color: initial.ring,
+      transparent: true,
+      opacity: 0.55,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.72, 0.012, 6, 96), ringMaterial);
     ring.rotation.x = Math.PI / 2.3;
     world.add(ring);
 
@@ -199,11 +279,27 @@ export default function FlagNetwork3D({
     }
     const particleGeometry = new THREE.BufferGeometry();
     particleGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
-    const particles = new THREE.Points(
-      particleGeometry,
-      new THREE.PointsMaterial({ color: 0x5fd7d0, size: 0.022, transparent: true, opacity: 0.5 }),
-    );
+    const particleMaterial = new THREE.PointsMaterial({
+      color: initial.particles,
+      size: 0.022,
+      transparent: true,
+      opacity: 0.5,
+    });
+    const particles = new THREE.Points(particleGeometry, particleMaterial);
     world.add(particles);
+
+    materialsRef.current = {
+      core: coreMaterial,
+      inner: innerMaterial,
+      halo: haloMaterial,
+      ring: ringMaterial,
+      particles: particleMaterial,
+      nodes: nodes.map((node) => ({
+        material: node.mesh.material,
+        line: node.line.material,
+        status: node.detail.status,
+      })),
+    };
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -286,6 +382,7 @@ export default function FlagNetwork3D({
       if (!activeRef.current) return;
       const seconds = (now - start) / 1000;
       const scroll = progressRef.current;
+      const palette = PALETTES[themeRef.current];
       const emphasised = hovered >= 0 ? hovered : selected;
       const focusNode = selected >= 0 ? nodes[selected] : null;
 
@@ -314,7 +411,7 @@ export default function FlagNetwork3D({
         node.mesh.scale.setScalar(pulse * (isActive ? 1.55 : 1));
         node.mesh.material.opacity = dimmed ? 0.2 : isActive ? 1 : 0.88;
         node.line.material.opacity = isActive ? 0.85 : dimmed ? 0.04 : 0.18;
-        node.line.material.color.setHex(isActive ? 0xb8ff3d : 0x5fd7d0);
+        node.line.material.color.setHex(isActive ? palette.core : palette.line);
       }
 
       renderer.render(scene, camera);
@@ -339,8 +436,13 @@ export default function FlagNetwork3D({
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
+      materialsRef.current = null;
     };
   }, [supported, reducedMotion]);
+
+  useEffect(() => {
+    if (materialsRef.current) applyPalette(materialsRef.current, PALETTES[theme]);
+  }, [theme, supported]);
 
   return (
     <div className="network-stage">

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { LINKS, NODE_DETAILS, type NodeDetail } from '../data.js';
 import { useInView } from '../hooks/useInView.js';
+import { useTheme } from '../theme/ThemeProvider.js';
 
 const FlagNetwork3D = lazy(() => import('./FlagNetwork3D.js'));
 
@@ -11,6 +12,7 @@ interface HeroProps {
 
 export function Hero({ progress, reducedMotion }: HeroProps) {
   const [selected, setSelected] = useState<NodeDetail | null>(null);
+  const { theme } = useTheme();
   const { ref: visualRef, inView } = useInView<HTMLDivElement>(0.05, false);
 
   const copyStyle = reducedMotion
@@ -61,6 +63,7 @@ export function Hero({ progress, reducedMotion }: HeroProps) {
             progress={reducedMotion ? 0 : progress}
             reducedMotion={reducedMotion}
             active={inView}
+            theme={theme}
             onSelect={setSelected}
           />
         </Suspense>

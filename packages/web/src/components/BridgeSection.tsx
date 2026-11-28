@@ -2,12 +2,14 @@ import { lazy, Suspense, useState } from 'react';
 import type { NodeDetail } from '../data.js';
 import { useInView } from '../hooks/useInView.js';
 import { useScrollProgress } from '../hooks/useScrollProgress.js';
+import { useTheme } from '../theme/ThemeProvider.js';
 
 const BridgeScene3D = lazy(() => import('./BridgeScene3D.js'));
 
 export function BridgeSection({ reducedMotion }: { readonly reducedMotion: boolean }) {
   const { ref: sectionRef, progress } = useScrollProgress<HTMLElement>();
   const { ref: sceneRef, inView } = useInView<HTMLDivElement>(0.05, false);
+  const { theme } = useTheme();
   const [selected, setSelected] = useState<NodeDetail | null>(null);
 
   return (
@@ -31,6 +33,7 @@ export function BridgeSection({ reducedMotion }: { readonly reducedMotion: boole
             progress={reducedMotion ? 0 : progress}
             reducedMotion={reducedMotion}
             active={inView}
+            theme={theme}
             onSelect={setSelected}
           />
         </Suspense>

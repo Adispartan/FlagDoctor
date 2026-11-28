@@ -133,7 +133,7 @@ export function NetworkOverview() {
         >
           <defs>
             <pattern id="radar-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-              <path d="M40 0H0V40" fill="none" stroke="rgba(150,190,160,0.08)" strokeWidth="1" />
+              <path d="M40 0H0V40" fill="none" className="radar-grid-path" strokeWidth="1" />
             </pattern>
           </defs>
           <rect width="780" height="500" fill="url(#radar-grid)" />

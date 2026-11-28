@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,7 +7,20 @@
       name="description"
       content="FlagDoctor — feature flag intelligence for Flagsmith. Find missing, archived, and incorrectly typed flag references before they reach production."
     />
-    <meta name="theme-color" content="#080a08" />
+    <meta name="theme-color" content="#070907" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('flagdoctor-theme');
+          var theme = stored === 'light' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.content = theme === 'light' ? '#F4F7F1' : '#070907';
+        } catch (error) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
     <title>FlagDoctor — Feature Flag Intelligence</title>
   </head>
   <body>

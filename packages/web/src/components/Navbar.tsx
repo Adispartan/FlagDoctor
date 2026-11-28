@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { LINKS } from '../data.js';
+import { ThemeToggle } from './ThemeToggle.js';
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
@@ -14,14 +16,14 @@ export function Navbar() {
 
   return (
     <header className={`nav ${scrolled ? 'nav-solid' : ''}`}>
-      <a className="nav-brand" href="#top" aria-label="FlagDoctor home">
+      <Link className="nav-brand" to="/" aria-label="FlagDoctor home">
         <svg viewBox="0 0 32 32" aria-hidden="true" className="brand-mark">
           <circle cx="16" cy="16" r="13" className="brand-ring" />
           <path d="M10 16.5 14.5 21 22 11" className="brand-check" />
           <circle cx="16" cy="16" r="3" className="brand-core" />
         </svg>
         <span>FlagDoctor</span>
-      </a>
+      </Link>
 
       <button
         className="nav-toggle"
@@ -51,11 +53,15 @@ export function Navbar() {
           Diagnostics
         </a>
         <a href={LINKS.docs} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
-          Documentation
+          Docs
         </a>
-        <a className="nav-cta" href="#workflow" onClick={() => setOpen(false)}>
+        <a href={LINKS.github} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
+          GitHub
+        </a>
+        <ThemeToggle />
+        <Link className="nav-cta" to="/dashboard" onClick={() => setOpen(false)}>
           Get Started <span aria-hidden="true">↗</span>
-        </a>
+        </Link>
       </nav>
     </header>
   );

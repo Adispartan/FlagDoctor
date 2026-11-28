@@ -1,12 +1,97 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BRIDGE_REFERENCES, type NodeDetail } from '../data.js';
+import type { Theme } from '../theme/storage.js';
 
 interface BridgeScene3DProps {
   readonly progress: number;
   readonly reducedMotion: boolean;
   readonly active: boolean;
+  readonly theme: Theme;
   readonly onSelect: (detail: NodeDetail | null) => void;
+}
+
+interface BridgePalette {
+  readonly error: string;
+  readonly warning: string;
+  readonly healthy: string;
+  readonly info: string;
+  readonly labelBackground: string;
+  readonly labelText: string;
+  readonly ring: number;
+  readonly dust: number;
+}
+
+const PALETTES: Record<Theme, BridgePalette> = {
+  dark: {
+    error: '#ff5f56',
+    warning: '#ffb547',
+    healthy: '#b8ff3d',
+    info: '#5fd7d0',
+    labelBackground: 'rgba(8, 12, 9, 0.94)',
+    labelText: '#8c9b8f',
+    ring: 0x5fd7d0,
+    dust: 0x5fd7d0,
+  },
+  light: {
+    error: '#b42318',
+    warning: '#9a5b08',
+    healthy: '#287a42',
+    info: '#087e8b',
+    labelBackground: 'rgba(255, 255, 255, 0.96)',
+    labelText: '#637164',
+    ring: 0x087e8b,
+    dust: 0x087e8b,
+  },
+};
+
+function stateColour(palette: BridgePalette, index: number): string {
+  const states = ['error', 'warning', 'healthy', 'info'] as const;
+  return palette[states[index % states.length]!];
+}
+
+interface LabelRecord {
+  readonly texture: THREE.CanvasTexture;
+  readonly context: CanvasRenderingContext2D | null;
+  readonly title: string;
+  readonly index: number;
+}
+
+function drawLabel(record: LabelRecord, palette: BridgePalette): void {
+  const context = record.context;
+  if (!context) return;
+  const accent = stateColour(palette, record.index);
+  context.clearRect(0, 0, 512, 128);
+  context.fillStyle = palette.labelBackground;
+  context.fillRect(0, 0, 512, 128);
+  context.strokeStyle = accent;
+  context.lineWidth = 3;
+  context.strokeRect(2, 2, 508, 124);
+  context.fillStyle = accent;
+  context.font = '600 36px ui-monospace, monospace';
+  context.fillText(record.title, 24, 58);
+  context.fillStyle = palette.labelText;
+  context.font = '22px ui-monospace, monospace';
+  context.fillText('ILLUSTRATIVE REFERENCE', 24, 98);
+  record.texture.needsUpdate = true;
+}
+
+interface BridgeMaterials {
+  readonly labels: LabelRecord[];
+  readonly nodes: THREE.MeshBasicMaterial[];
+  readonly connections: THREE.LineBasicMaterial[];
+  readonly ring: THREE.MeshBasicMaterial;
+  readonly dust: THREE.PointsMaterial;
+}
+
+function applyBridgePalette(materials: BridgeMaterials, palette: BridgePalette): void {
+  materials.labels.forEach((label) => drawLabel(label, palette));
+  materials.nodes.forEach((material, index) => material.color.set(stateColour(palette, index)));
+  materials.connections.forEach((material, index) =>
+    material.color.set(stateColour(palette, index)),
+  );
+  materials.ring.color.setHex(palette.ring);
+  materials.dust.color.setHex(palette.dust);
 }
 
 function hasWebGL(): boolean {
@@ -18,27 +103,15 @@ function hasWebGL(): boolean {
   }
 }
 
-function labelTexture(title: string, accent: string): THREE.CanvasTexture {
+function createLabelRecord(title: string, index: number, palette: BridgePalette): LabelRecord {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
-  const context = canvas.getContext('2d');
-  if (context) {
-    context.fillStyle = 'rgba(8, 12, 9, 0.94)';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.strokeStyle = accent;
-    context.lineWidth = 3;
-    context.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
-    context.fillStyle = accent;
-    context.font = '600 36px ui-monospace, monospace';
-    context.fillText(title, 24, 58);
-    context.fillStyle = '#8c9b8f';
-    context.font = '22px ui-monospace, monospace';
-    context.fillText('ILLUSTRATIVE REFERENCE', 24, 98);
-  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  const record: LabelRecord = { texture, context: canvas.getContext('2d'), title, index };
+  drawLabel(record, palette);
+  return record;
 }
 
 function BridgeFallback() {
@@ -70,17 +143,21 @@ export default function BridgeScene3D({
   progress,
   reducedMotion,
   active,
+  theme,
   onSelect,
 }: BridgeScene3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef(progress);
   const activeRef = useRef(active);
   const selectRef = useRef(onSelect);
+  const themeRef = useRef(theme);
+  const paletteRef = useRef<BridgeMaterials | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
   const [hover, setHover] = useState<NodeDetail | null>(null);
   progressRef.current = progress;
   activeRef.current = active;
   selectRef.current = onSelect;
+  themeRef.current = theme;
 
   useEffect(() => setSupported(hasWebGL()), []);
 
@@ -98,6 +175,7 @@ export default function BridgeScene3D({
     camera.position.set(0, 0, 9);
     const world = new THREE.Group();
     scene.add(world);
+    const palette = PALETTES[themeRef.current];
 
     const sourceGroup = new THREE.Group();
     sourceGroup.position.x = -3.1;
@@ -105,18 +183,19 @@ export default function BridgeScene3D({
     envGroup.position.x = 3.1;
     world.add(sourceGroup, envGroup);
 
-    const textures: THREE.CanvasTexture[] = [];
-    const accents = ['#ff5f56', '#ffb547', '#b8ff3d', '#5fd7d0'];
+    const labels: LabelRecord[] = [];
     const targets: Array<THREE.Object3D> = [];
     const connections: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>[] = [];
     const sourceMeshes: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
+    const nodeMaterials: THREE.MeshBasicMaterial[] = [];
 
     BRIDGE_REFERENCES.forEach((detail, index) => {
       const y = 1.35 - index * 0.9;
-      const accent = accents[index % accents.length]!;
+      const accent = stateColour(palette, index);
 
-      const texture = labelTexture(detail.file, accent);
-      textures.push(texture);
+      const label = createLabelRecord(detail.file, index, palette);
+      labels.push(label);
+      const texture = label.texture;
       const panel = new THREE.Mesh(
         new THREE.PlaneGeometry(2.15, 0.54),
         new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }),
@@ -128,30 +207,40 @@ export default function BridgeScene3D({
       targets.push(panel);
 
       const nodeColour = new THREE.Color(accent);
-      const node = new THREE.Mesh(
-        new THREE.SphereGeometry(0.13, 14, 14),
-        new THREE.MeshBasicMaterial({ color: nodeColour, transparent: true, opacity: 0.95 }),
-      );
+      const nodeMaterial = new THREE.MeshBasicMaterial({
+        color: nodeColour,
+        transparent: true,
+        opacity: 0.95,
+      });
+      const node = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), nodeMaterial);
       node.position.set(0, y, 0);
       node.userData.index = index;
       envGroup.add(node);
       targets.push(node);
+      nodeMaterials.push(nodeMaterial);
 
+      const connectionMaterial = new THREE.LineBasicMaterial({
+        color: nodeColour,
+        transparent: true,
+        opacity: 0.32,
+      });
       const connection = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([
           new THREE.Vector3(1.05, y, 0),
           new THREE.Vector3(-0.14, y, 0),
         ]),
-        new THREE.LineBasicMaterial({ color: nodeColour, transparent: true, opacity: 0.32 }),
+        connectionMaterial,
       );
       world.add(connection);
       connections.push(connection);
     });
 
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.42, 0.008, 6, 64),
-      new THREE.MeshBasicMaterial({ color: 0x5fd7d0, transparent: true, opacity: 0.45 }),
-    );
+    const ringMaterial = new THREE.MeshBasicMaterial({
+      color: palette.ring,
+      transparent: true,
+      opacity: 0.45,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.008, 6, 64), ringMaterial);
     ring.rotation.x = Math.PI / 2;
     world.add(ring);
 
@@ -163,11 +252,22 @@ export default function BridgeScene3D({
     }
     const dustGeometry = new THREE.BufferGeometry();
     dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
-    const dust = new THREE.Points(
-      dustGeometry,
-      new THREE.PointsMaterial({ color: 0x5fd7d0, size: 0.02, transparent: true, opacity: 0.35 }),
-    );
+    const dustMaterial = new THREE.PointsMaterial({
+      color: palette.dust,
+      size: 0.02,
+      transparent: true,
+      opacity: 0.35,
+    });
+    const dust = new THREE.Points(dustGeometry, dustMaterial);
     world.add(dust);
+
+    paletteRef.current = {
+      labels,
+      nodes: nodeMaterials,
+      connections: connections.map((connection) => connection.material),
+      ring: ringMaterial,
+      dust: dustMaterial,
+    };
 
     const resize = (): void => {
       const width = Math.max(1, mount.clientWidth);
@@ -250,7 +350,7 @@ export default function BridgeScene3D({
         const mesh = object as THREE.Mesh;
         mesh.geometry?.dispose?.();
       });
-      textures.forEach((texture) => texture.dispose());
+      labels.forEach((label) => label.texture.dispose());
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         const material = mesh.material;
@@ -260,8 +360,13 @@ export default function BridgeScene3D({
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
+      paletteRef.current = null;
     };
   }, [supported, reducedMotion]);
+
+  useEffect(() => {
+    if (paletteRef.current) applyBridgePalette(paletteRef.current, PALETTES[theme]);
+  }, [theme, supported]);
 
   return (
     <div className="bridge-stage">
