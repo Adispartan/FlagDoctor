@@ -6,6 +6,8 @@ import {
   type ScanReport,
   type WrapperDefinitionInput,
 } from '@flagdoctor/shared-types';
+import { buildCallGraph, type CallGraph } from '../callgraph/buildCallGraph.js';
+import { buildDependencyGraph } from '../dependency/buildDependencyGraph.js';
 import { FlagsmithAdapter } from '../flagsmith/FlagsmithAdapter.js';
 import type { FetchLike } from '../flagsmith/client.js';
 import { FlagsmithAdapterError, errorMessage, redact } from '../flagsmith/errors.js';
@@ -81,6 +83,17 @@ export async function runDiagnosticScan(options: RunScanOptions): Promise<ScanRe
   const warnings = findings.filter((finding) => finding.severity === 'warning').length;
   const info = findings.filter((finding) => finding.severity === 'info').length;
 
+  // Best-effort: a call-graph failure never breaks the deterministic scan result.
+  let callGraph: CallGraph | null = null;
+  if (scan.references.length > 0) {
+    try {
+      callGraph = await buildCallGraph({ provider: options.provider, signal: options.signal });
+    } catch {
+      callGraph = null;
+    }
+  }
+  const dependencies = buildDependencyGraph({ references: scan.references, snapshot, callGraph });
+
   return {
     schemaVersion: 1,
     status,
@@ -100,5 +113,6 @@ export async function runDiagnosticScan(options: RunScanOptions): Promise<ScanRe
     findings,
     diagnostics: scan.diagnostics,
     error: scanError,
+    dependencies,
   };
 }

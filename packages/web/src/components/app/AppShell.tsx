@@ -28,6 +28,13 @@ const navigation = [
     group: 'INTELLIGENCE',
   },
   {
+    to: '/dependencies',
+    label: 'Flag Dependencies',
+    hint: 'Code impact',
+    icon: 'layers',
+    group: 'INTELLIGENCE',
+  },
+  {
     to: '/environments/compare',
     label: 'Environment Comparison',
     hint: 'Compare',
@@ -99,6 +106,13 @@ const icons: Record<string, ReactNode> = {
       <circle cx="13" cy="14" r="2" fill="var(--surface)" stroke="currentColor" />
     </svg>
   ),
+  layers: (
+    <svg viewBox="0 0 20 20" fill="none">
+      <path d="M10 3 17 7 10 11 3 7z" stroke="currentColor" strokeLinejoin="round" />
+      <path d="M3 11 10 15l7-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M3 15 10 19l7-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
 };
 
 function Brand() {
@@ -154,6 +168,7 @@ export function AppShell() {
     'scans/new': 'NEW SCAN',
     scans: 'SCAN HISTORY',
     'flag-radar': 'FLAGRADAR',
+    dependencies: 'FLAG DEPENDENCIES',
     'environments/compare': 'COMPARE',
     settings: 'SETTINGS',
   };

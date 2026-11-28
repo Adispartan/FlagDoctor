@@ -55,3 +55,37 @@ export { runDiagnosticScan } from './engine/runScan.js';
 export type { RunScanOptions } from './engine/runScan.js';
 export { formatJsonReport } from './report/json.js';
 export { formatTerminalReport } from './report/terminal.js';
+export { formatDependencyTree } from './report/dependencyTree.js';
+
+export { buildDependencyGraph } from './dependency/buildDependencyGraph.js';
+export type { BuildDependencyGraphOptions } from './dependency/buildDependencyGraph.js';
+export {
+  dependencySiteSchema,
+  flagDependencySchema,
+  flagDependencyStatusSchema,
+  impactNodeSchema,
+  layerSchema,
+} from '@flagdoctor/shared-types';
+export type {
+  DependencySite,
+  FlagDependency,
+  FlagDependencyStatus,
+  ImpactNode,
+  Layer,
+} from '@flagdoctor/shared-types';
+
+export { buildCallGraph, findCallees, findCallers } from './callgraph/buildCallGraph.js';
+export type { BuildCallGraphOptions, CallGraph } from './callgraph/buildCallGraph.js';
+export { classifyLayer } from './callgraph/classifyLayer.js';
+
+export { buildAnalysisContext } from './llm/buildAnalysisContext.js';
+export type { AnalysisContext, AnalysisContextFlag, AnalysisContextFinding } from './llm/buildAnalysisContext.js';
+export {
+  DEFAULT_GROQ_BASE_URL,
+  DEFAULT_GROQ_MODEL,
+  GroqClient,
+  readGroqApiKeyFromEnv,
+} from './llm/groqClient.js';
+export type { GroqAnalysisResult, GroqClientOptions } from './llm/groqClient.js';
+export { GroqAdapterError } from './llm/errors.js';
+export type { GroqErrorKind } from './llm/errors.js';

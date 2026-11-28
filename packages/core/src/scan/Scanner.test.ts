@@ -60,6 +60,11 @@ describe('scanSources — JavaScript', () => {
       commit: null,
     });
     expect(result.references[0]?.snippet.length).toBeLessThanOrEqual(160);
+    expect(
+      result.references.every(
+        (reference) => reference.enclosingFunction === 'evaluate' && reference.enclosingClass === null,
+      ),
+    ).toBe(true);
     expect(result.diagnostics).toEqual([]);
     expect(result.references.some((reference) => reference.flagName === 'unrelated_call')).toBe(
       false,
@@ -115,6 +120,11 @@ describe('scanSources — Java', () => {
     expect(
       result.references.some((reference) => reference.flagName === 'unrelated_java_call'),
     ).toBe(false);
+    expect(
+      result.references.every(
+        (reference) => reference.enclosingFunction === 'run' && reference.enclosingClass === 'Demo',
+      ),
+    ).toBe(true);
   });
 });
 

@@ -17,16 +17,16 @@
 
 | Phase | Document | Status | Prerequisite | Blocker | Commit |
 |---|---|---|---|---|---|
-| 0 — Baseline & architecture | [`PHASE_0_BASELINE.md`](./PHASE_0_BASELINE.md) | `IN PROGRESS` | none | user approval of D-011 and Phase 2 infra choices; sandbox API verification | — |
-| 1 — Coverage + FD003 | [`PHASE_1_FD003.md`](./PHASE_1_FD003.md) | `NOT STARTED` | Phase 0 approvals | none | — |
-| 2 — Backend, auth, DB | [`PHASE_2_BACKEND.md`](./PHASE_2_BACKEND.md) | `NOT STARTED` | Phase 0 | DB/infrastructure and identity decision | — |
+| 0 — Baseline & architecture | [`PHASE_0_BASELINE.md`](./PHASE_0_BASELINE.md) | `IN PROGRESS` | none | sandbox API verification; phase estimates | — |
+| 1 — Coverage + FD003 | [`PHASE_1_FD003.md`](./PHASE_1_FD003.md) | `NOT STARTED` | Phase 0 gates closed | none | — |
+| 2 — Backend, auth, DB | [`PHASE_2_BACKEND.md`](./PHASE_2_BACKEND.md) | `NOT STARTED` | Phase 0 | PostgreSQL instance provisioning (decisions D-013/D-014 approved) | — |
 | 3 — A: Flag retirement | [`PHASE_3_FLAG_RETIREMENT.md`](./PHASE_3_FLAG_RETIREMENT.md) | `NOT STARTED` | Phases 1, 2 | git provider credentials (for full workflow) | — |
 | 4 — B: Governance | [`PHASE_4_GOVERNANCE.md`](./PHASE_4_GOVERNANCE.md) | `NOT STARTED` | Phase 2 | sandbox Flagsmith verification; Slack/Discord credentials for live delivery | — |
 | 5 — D: Analytics | [`PHASE_5_ANALYTICS.md`](./PHASE_5_ANALYTICS.md) | `NOT STARTED` | Phase 2 | real event source for live verification | — |
-| 6 — C: Production policies | [`PHASE_6_PRODUCTION_POLICIES.md`](./PHASE_6_PRODUCTION_POLICIES.md) | `NOT STARTED` | Phases 4, 5 | **D-011 approval**; sandbox write credentials | — |
+| 6 — C: Production policies | [`PHASE_6_PRODUCTION_POLICIES.md`](./PHASE_6_PRODUCTION_POLICIES.md) | `NOT STARTED` | Phases 4, 5 | sandbox write credentials and endpoint verification (D-011 approved) | — |
 | 7 — Integration & release | [`PHASE_7_INTEGRATION_RELEASE.md`](./PHASE_7_INTEGRATION_RELEASE.md) | `NOT STARTED` | Phases 3–6 or explicit skips | final verification | — |
 
-Phase 0 is `IN PROGRESS` because this documentation-only task produced the baseline record, but its approval and verification gates remain open. It must not be marked `COMPLETE` until those gates are closed.
+Phase 0 is `IN PROGRESS` because this documentation-only task produced the baseline record. D-011, D-013 and D-014 were approved on 2026-11-28, but sandbox API verification and phase-estimate acceptance remain open. It must not be marked `COMPLETE` until those gates are closed. All four capabilities A, B, C and D remain in full development scope; no phase may be marked `SKIPPED` or reduced to a prototype without a new explicit user decision.
 
 ## 3. Feature completion checklists
 
@@ -59,7 +59,7 @@ Phase 0 is `IN PROGRESS` because this documentation-only task produced the basel
 
 ### C — Production Safety Policies
 
-- [ ] D-011 approved and canonical docs updated
+- [x] D-011 approved and canonical decision docs updated (2026-11-28)
 - [ ] Environment identification (text + colour + icon)
 - [ ] Policy schema + deterministic evaluator
 - [ ] Risk classification and missing-data handling
@@ -89,7 +89,7 @@ Phase 0 is `IN PROGRESS` because this documentation-only task produced the basel
 
 ```mermaid
 graph LR
-    APPROVAL[D-011 + infra approval] --> P2[Phase 2]
+    DECISIONS[Approved: D-011, D-013, D-014] --> P2[Phase 2]
     P2 --> P3[Phase 3 A]
     P2 --> P4[Phase 4 B]
     P2 --> P5[Phase 5 D]
@@ -105,9 +105,10 @@ graph LR
 
 | Blocker | Impact | Resolution owner |
 |---|---|---|
-| D-011 not approved | Phase 6 cannot start | user |
-| Phase 2 infrastructure choices not approved | Phase 2 cannot start | user |
-| No Flagsmith sandbox | segment/override/write integration remains UNVERIFIED | user supplies isolated credentials |
+| PostgreSQL instance not provisioned | Phase 2 cannot start despite approved D-013/D-014 | user/infrastructure |
+| No Flagsmith sandbox | segment/override/write integration remains UNVERIFIED; D-011 approval does not verify endpoint behavior | user supplies isolated credentials |
+| D-015 not ratified | project-level OAuth/Organisation token storage cannot be implemented | user |
+| GitHub/GitLab OAuth credentials and redirect URIs not supplied | codebase OAuth onboarding remains UNVERIFIED | user |
 | No Slack/Discord credentials | live notification delivery UNVERIFIED; mocked tests still possible | user |
 | No real event source | live analytics UNVERIFIED; clearly labelled sample data only | user/instrumented app |
 | No git provider credentials | retirement PR/diff workflow limited to local working copy | user |
@@ -127,8 +128,9 @@ graph LR
 ### 5.2 This documentation task
 
 - Only Markdown files under `docs/implementation/` were created.
-- No test, build, lint or typecheck command was executed here; no source/config file changed, so prior results are not invalidated.
-- No live Flagsmith integration has been verified at any point; all API tests use mocked `fetchImpl`.
+- On 2026-11-28 the ratified decisions were recorded in `docs/DECISIONS.md` and the relevant Markdown files under `docs/implementation/` were aligned. No source, config, test or feature implementation was changed; no test, build, lint or typecheck command was run for this documentation update.
+- No live Flagsmith integration has been verified at any point; all API tests use mocked `fetchImpl`. Approval of D-011 did not verify any endpoint behavior.
+- On 2026-11-28 the user selected a design direction for two-level onboarding, OAuth codebase integrations, a CLI device flow and multiple projects, then requested implementation. Initial API, web and CLI code was added with a PostgreSQL migration and migration runner; see `ONBOARDING_AND_INTEGRATIONS.md` §11. Verification run: `npm run build`, `npm run lint`, `npm test` (201 tests), `npm run web:build`. No live OAuth credentials or database were used, D-015 remains unratified, and phase statuses are unchanged.
 
 ### 5.3 Per-phase validation record (fill at phase completion)
 
@@ -146,7 +148,7 @@ graph LR
 ## 6. Commit references
 
 - Baseline tip at documentation time: `1614320 Fronend updated` on `feat/flagdoctor-cinematic-homepage`; working tree clean before this task.
-- Documentation files from this task: uncommitted (the task explicitly forbade commits).
+- Documentation files from the original documentation task and the 2026-11-28 decision update: uncommitted; the user's standing instruction forbids commits without explicit approval.
 - Fill the commit hash for each phase in §2 after the phase is committed and verified.
 
 ## 7. Update protocol

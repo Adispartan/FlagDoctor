@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { LINKS } from '../data.js';
 import { useInView } from '../hooks/useInView.js';
 
@@ -33,9 +34,12 @@ export function FinalCTA() {
         </h2>
         <p>Scan your code. Compare your environment. Find the flags that need attention.</p>
         <div className="hero-actions">
-          <a className="button button-primary" href="#workflow">
+          <Link className="button button-primary" to="/onboarding/user">
             Get Started <span aria-hidden="true">→</span>
-          </a>
+          </Link>
+          <Link className="button button-ghost" to="/onboarding/project">
+            Connect integrations <span aria-hidden="true">→</span>
+          </Link>
           <a className="button button-ghost" href={LINKS.github} target="_blank" rel="noreferrer">
             Explore the Repository <span aria-hidden="true">↗</span>
           </a>

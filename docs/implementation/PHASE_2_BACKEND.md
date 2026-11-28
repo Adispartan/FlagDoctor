@@ -39,7 +39,7 @@ packages/api/src/
 ├── config.ts                # env validation (Zod), no secrets in responses
 ├── errors.ts                # typed HTTP error mapping
 ├── auth/
-│   ├── password.ts          # Argon2id or scrypt hashing
+│   ├── password.ts          # Argon2id hashing (D-014)
 │   ├── sessions.ts          # create/validate/revoke server-side sessions
 │   ├── middleware.ts        # requireAuth, requireRole, requireWorkspaceMember
 │   └── rbac.ts              # role/permission matrix
@@ -72,7 +72,8 @@ All request/response bodies validated with Zod. All errors use a stable typed en
 
 | Method | Route | Purpose | Auth |
 |---|---|---|---|
-| POST | `/api/v1/auth/register` or `/invitations/accept` | Create user / accept invite | public + invite token |
+| POST | `/api/v1/invitations` | Invite a user to a workspace | owner/admin |
+| POST | `/api/v1/invitations/accept` | Create user by accepting an invitation | public + invite token |
 | POST | `/api/v1/auth/login` | Session cookie issuance | public |
 | POST | `/api/v1/auth/logout` | Revoke session | session |
 | GET | `/api/v1/auth/me` | Current identity + roles | session |
@@ -88,6 +89,8 @@ All request/response bodies validated with Zod. All errors use a stable typed en
 | GET | `/api/v1/health` | Liveness only, no secrets | public |
 
 Phase 4 adds approval routes, Phase 5 event ingestion, Phase 6 policy/write-gateway routes. Do not add them early.
+
+The two-level onboarding, GitHub/GitLab OAuth callbacks, project-level codebase selection and CLI device flow are designed in [`ONBOARDING_AND_INTEGRATIONS.md`](./ONBOARDING_AND_INTEGRATIONS.md). They are not implemented in this document's baseline routes and must not be represented as live until the backend, D-015 storage and OAuth credentials exist.
 
 ## 5. Database design (PROPOSED, PostgreSQL)
 
@@ -123,6 +126,8 @@ audit_events(id bigserial pk, workspace_id uuid fk workspaces, actor_id uuid fk 
              metadata jsonb not null, created_at timestamptz not null)
 ```
 
+The multi-project model (`projects`), per-project Flagsmith connections, OAuth connections/state and device authorizations are specified in `ONBOARDING_AND_INTEGRATIONS.md` and are not part of this illustrative baseline DDL until that design is implemented and D-015 is ratified.
+
 Additional tables are added in later phases: `scan_roots`, `approval_requests`, `approval_decisions`, `segment_snapshots`, `policy_configs`, `policy_decisions`, `instrumentation_keys`, `events`, `analytics_reports`.
 
 ### 5.2 Constraints and integrity
@@ -142,16 +147,16 @@ Additional tables are added in later phases: `scan_roots`, `approval_requests`, 
 
 ### 6.1 Identity
 
-- Invitation-based onboarding or registration (choice requires user approval; see `TECHNICAL_DECISIONS.md`).
-- Password hashing: Argon2id preferred; scrypt acceptable if Argon2 native dependency is undesirable. Never plain SHA or ad-hoc hashing.
+- Invitation-based registration only (APPROVED D-014): no open self-registration. A workspace bootstrap creates the initial workspace owner; all later users join by accepting a scoped invitation.
+- Password hashing: Argon2id (APPROVED D-014). No scrypt fallback under this decision; never plain SHA or ad-hoc hashing.
 - Uniform error responses for unknown user vs wrong password; constant-time comparison.
 - Email verification not required for the first release unless the identity decision chooses it.
 
 ### 6.2 Sessions
 
-- Opaque random session token stored hashed (`sessions.token_hash`); cookie `HttpOnly`, `Secure` in production, `SameSite=Lax` (or `Strict` if UX permits).
+- Opaque server-side session token stored hashed (`sessions.token_hash`); cookie `HttpOnly`, `Secure` in production, `SameSite=Lax` (or `Strict` if UX permits). No client-decodable session state (APPROVED D-014).
 - Absolute expiry plus idle expiry; revocation on logout and on password change.
-- CSRF protection for cookie-authenticated mutations (double-submit token or `Origin` checks). Reuse the same mechanism for approval and write routes later.
+- CSRF protection on every cookie-authenticated mutation (double-submit token or `Origin` checks), required by D-014. Reuse the same mechanism for approval and write routes later.
 
 ### 6.3 RBAC
 
@@ -170,7 +175,7 @@ Authorization is checked server-side on every route. The browser never decides a
 - `token_fingerprint` (non-reversible) supports "already configured" checks without exposing the token.
 - GET routes return metadata only, never the token. Token rotation is a dedicated write operation that revokes the old value.
 - All adapter errors pass through existing redaction (`packages/core/src/flagsmith/errors.ts`); add database/log redaction for any new code paths.
-- Least privilege: use a read-only org token where possible; Phase 6 write gateway requires a separately scoped credential and explicit approval.
+- Least privilege: use a read-only org token where possible. D-011 is approved, but Phase 6 must still use a separately scoped write credential and explicit authorization; never call the gateway from scan or report code.
 
 ## 8. Shared contracts and frontend integration
 
@@ -220,7 +225,7 @@ Authorization is checked server-side on every route. The browser never decides a
 
 - [ ] Fastify app with typed, validated routes and centralized error handling.
 - [ ] PostgreSQL migrations applied; core domain tables present.
-- [ ] Real users can register/be invited, log in, receive scoped sessions and log out.
+- [ ] Initial workspace owner is created at bootstrap; invited users can accept invitations, log in, receive scoped sessions and log out.
 - [ ] RBAC enforced server-side; cross-workspace access denied.
 - [ ] Flagsmith connection token encrypted at rest, write-only, redacted; validation route works.
 - [ ] Scans and full artifacts persisted and retrievable; Phase 1 JSON still importable.

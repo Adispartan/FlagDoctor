@@ -159,7 +159,7 @@ export function ScanResultsPage() {
               Rule
               <select value={rule} onChange={(event) => setRule(event.target.value)}>
                 <option value="all">All rules</option>
-                {['FD001', 'FD002', 'FD004', 'FD006'].map((value) => (
+                {['FD001', 'FD002', 'FD004', 'FD006', 'FDLLM'].map((value) => (
                   <option value={value} key={value}>
                     {value}
                   </option>

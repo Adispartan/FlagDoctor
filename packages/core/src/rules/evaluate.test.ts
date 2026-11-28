@@ -131,6 +131,8 @@ function reference(
     method: 'hasFeature',
     snippet: 'flagsmith.hasFeature(...)',
     commit: null,
+    enclosingClass: null,
+    enclosingFunction: null,
     ...options,
   };
 }

@@ -89,7 +89,7 @@ Never report a command as passing unless it was actually executed with a success
 
 - `README.md` — current status, setup, commands, real capabilities.
 - `docs/PRODUCT_SPEC.md` — retirement/governance/policy/analytics behavior and non-goals.
-- `docs/DECISIONS.md` — D-011 approval and any other ratified changes.
+- `docs/DECISIONS.md` — confirm ratified D-011/D-013/D-014 remain accurate and record any later changes.
 - `docs/ROADMAP.md` — updated phase statuses.
 - `docs/ARCHITECTURE.md` — API, DB, gateway, analytics and notification flows.
 - `docs/implementation/IMPLEMENTATION_STATUS.md` — final statuses and commits.

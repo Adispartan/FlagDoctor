@@ -138,7 +138,7 @@ Shared prerequisites:
 
 | Decision | Current text | Required change | Phase |
 |---|---|---|---|
-| **D-005 Read-only Flagsmith access** | "Initial Flagsmith integration reads configuration through the Admin API. Scanning does not toggle or modify flags." | C requires a controlled write gateway. This does not have to make **scans** write; propose a narrowly scoped write service outside scan orchestration and ratify as a new decision (D-011) rather than silently weakening D-005. **REQUIRES USER APPROVAL.** | 6 |
+| **D-005 Read-only Flagsmith access** | "Initial Flagsmith integration reads configuration through the Admin API. Scanning does not toggle or modify flags." | D-011 was **APPROVED 2026-11-28** and recorded in `docs/DECISIONS.md`: a narrowly scoped, server-side write gateway sits outside scan orchestration. D-005 remains fully in force for scans and diagnostic reads. Write endpoint behavior remains UNVERIFIED until sandbox testing. | 6 |
 | D-006 Credentials never client-side | Org tokens stay local/server-side; never in React | Preserve unchanged. All new backend adapters and webhook handlers must comply. | all |
 | D-009 Static analysis does not claim runtime truth | Graph edges are references, not traffic | Preserve. D analytics deals in observed events and must label observational results as association, not causality. | 5 |
 | D-010 Conservative diagnostic semantics | Unreferenced flags are cleanup candidates only with complete coverage | Preserve and operationalise as the FD003 coverage contract. | 1 |
@@ -155,7 +155,7 @@ Shared prerequisites:
 | PostgreSQL instance | Infrastructure | Phase 2 |
 | Redis (only if async scans are needed) | Infrastructure | Defer until a concrete requirement appears |
 | Encryption key / KMS for credentials | Infrastructure | Phase 2 |
-| Identity provider or invitation flow | Product decision | Phase 2; needed for genuine second-person approval |
+| Invitation flow with initial workspace owner | Approved decision (D-014) | Phase 2; needed for genuine second-person approval |
 | Slack app credentials + signing secret | External credential | Phase 4; live delivery UNVERIFIED until provided |
 | Discord application public key + bot token | External credential | Phase 4 |
 | Git provider tokens | External credential | Phase 3 |
@@ -190,11 +190,11 @@ These are **path-level facts only**. They do not prove response shapes, permissi
 - [x] Git state and branch inventory recorded.
 - [x] Package/dependency/test inventory recorded with file paths.
 - [x] A/B/C/D dependency map produced.
-- [x] Decisions needing revision listed; D-005 change explicitly flagged for approval.
+- [x] Decisions needing revision listed; D-005 change scoped to a separate gateway.
 - [x] Flagsmith API path facts recorded; unverified capabilities marked.
 - [x] Credentials, database and auth requirements identified.
-- [ ] User approval recorded for D-005 revision and Phase 2 infrastructure choices (`TECHNICAL_DECISIONS.md`).
+- [x] User approval recorded for D-011 and Phase 2 infrastructure choices (D-013 PostgreSQL/SQL migrations; D-014 invitation identity, Argon2id, secure sessions and CSRF).
 - [ ] Flags/edition limits for segment and change-request endpoints verified in a sandbox instance.
 - [ ] Phase estimates reviewed and accepted by the user.
 
-Phase 0 is **not complete** until the three unchecked items are resolved. They are approval/verification gates, not code tasks.
+Phase 0 is **not complete** until the two unchecked items are resolved. They are verification/estimation gates, not code tasks. Approval of D-011 does not make any UNVERIFIED Flagsmith behavior verified.

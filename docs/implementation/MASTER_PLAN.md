@@ -15,7 +15,7 @@ Expand FlagDoctor into a complete, integrated feature-flag lifecycle intelligenc
 
 The frontend is largely complete. The work is backend, data, business logic, security, integrations, tests and documentation.
 
-**Priority is complete implementations, not MVPs or prototypes.** A capability that cannot be completed must not be started with the intention of leaving its core functionality unfinished. Stop, estimate the full work and ask the user to decide whether to skip it.
+**Priority is complete implementations, not MVPs or prototypes.** A capability that cannot be completed must not be started with the intention of leaving its core functionality unfinished. All four capabilities A, B, C and D remain in development scope at full depth; none may be skipped, prototyped or reduced without a new explicit user decision. Stop, estimate the full work and ask the user only about scheduling or a new scope decision.
 
 ## 2. Architecture overview
 
@@ -71,14 +71,15 @@ NOT EXISTING: Fastify server, database, migrations, authentication, identity, ap
 - Web: React 19, Vite, React Router, Three.js, GSAP.
 - `@flagdoctor/api` currently depends only on `@flagdoctor/core`.
 
-### 4.2 Proposed additions (see `TECHNICAL_DECISIONS.md`)
+### 4.2 Planned additions and approval status (see `TECHNICAL_DECISIONS.md`)
 
 | Need | Proposed choice | Status |
 |---|---|---|
 | HTTP server | Fastify, typed routes with Zod validation | PROPOSED, matches `ARCHITECTURE.md` |
-| Database | PostgreSQL with SQL migrations | PROPOSED, matches `CLAUDE.md` |
+| Database | PostgreSQL with SQL migrations | APPROVED (D-013) |
 | Background jobs | Redis + BullMQ only when scans become asynchronous | PROPOSED, deferred until required |
-| Auth | Session cookies, server-side sessions, Argon2id or scrypt password hashing, RBAC | REQUIRES APPROVAL |
+| Auth | Invitation-based registration with initial workspace owner, Argon2id, opaque server-side sessions in secure `HttpOnly` cookies, CSRF protection, RBAC | APPROVED (D-014) |
+| Flagsmith writes | Narrow server-side write gateway for explicitly authorized operations; never used by scans | APPROVED (D-011); D-005 still governs scans |
 | Secret storage | Envelope encryption, master key from environment/KMS, never in DB plaintext | REQUIRES APPROVAL |
 | Analytics stats | Deterministic TypeScript implementations of two-proportion z, Welch t, CIs, power/sample checks | REQUIRES APPROVAL |
 | Patch generation | AST-aware transforms only, explicit supported-pattern registry | PROPOSED |
@@ -89,8 +90,8 @@ NOT EXISTING: Fastify server, database, migrations, authentication, identity, ap
 ```text
 FLAGSMITH_TOKEN=                 # EXISTING, secret, server/local only
 FLAGSMITH_BASE_URL=              # EXISTING, hosted or self-hosted
-DATABASE_URL=                    # PROPOSED Phase 2
-SESSION_SECRET=                  # PROPOSED Phase 2
+DATABASE_URL=                    # APPROVED Phase 2 (D-013)
+SESSION_SECRET=                  # APPROVED Phase 2 (D-014)
 CREDENTIAL_ENCRYPTION_KEY=       # PROPOSED Phase 2 (or KMS equivalent)
 SLACK_SIGNING_SECRET=            # PROPOSED Phase 4
 SLACK_BOT_TOKEN=                 # PROPOSED Phase 4
@@ -133,7 +134,7 @@ A phase may not start until its prerequisites are `COMPLETE`. A phase may not be
 6. Never confuse static references with runtime exposure.
 7. Never auto-delete flags or auto-apply patches without explicit developer approval.
 8. Never test production mutations. Use mocks or an isolated sandbox instance.
-9. Do not weaken D-006. Any change to D-005/D-009/D-010 must be documented and approved first.
+9. Do not weaken D-006. D-011 authorizes only a narrowly scoped, explicit server-side write path; D-005 still governs scans. Any further change to D-005/D-009/D-010 requires a new documented approval.
 10. Preserve existing work and uncommitted changes; inspect Git before every phase.
 11. Avoid unnecessary dependencies.
 12. No partial substitutes: prototype ≠ feature, notification ≠ approval, chart ≠ analytics, dry-run ≠ enforcement.
@@ -194,5 +195,6 @@ If any box is unticked, the status is not `COMPLETE`.
 
 - Automated tests are offline and credential-free by default.
 - Live Flagsmith tests require a user-supplied token in an isolated sandbox project/environment and must never be run against production.
+- D-011 approval is not API verification. Every behavior marked UNVERIFIED in `PHASE_0_BASELINE.md` §7 remains a verification requirement; swagger path existence is not proof of shapes, permissions, edition limits or write semantics.
 - Never print, store or commit tokens. Report only that a live check succeeded or failed.
 - Report exact commands and real outcomes. Do not claim a check passed if it was not run.

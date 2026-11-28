@@ -1,6 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ThemeToggle } from '../components/ThemeToggle.js';
+import { api, ApiError } from '../services/apiClient.js';
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  return error instanceof Error ? error.message : 'Request failed';
+}
 
 function AuthShell({
   eyebrow,
@@ -108,8 +114,9 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState(false);
+  const navigate = useNavigate();
 
-  const submit = (event: FormEvent): void => {
+  const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       setError('Enter a valid email address.');
@@ -120,7 +127,13 @@ export function LoginPage() {
       return;
     }
     setError(null);
-    setNotice(true);
+    try {
+      await api.login(email, password);
+      navigate('/onboarding/user');
+    } catch (caught) {
+      setNotice(true);
+      setError(errorMessage(caught));
+    }
   };
 
   return (
@@ -170,6 +183,9 @@ export function LoginPage() {
 }
 
 export function SignupPage() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const invitation = params.get('invite');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -177,14 +193,10 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState(false);
 
-  const submit = (event: FormEvent): void => {
+  const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     if (!name.trim()) {
       setError('Name is required.');
-      return;
-    }
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
-      setError('Enter a valid email address.');
       return;
     }
     if (password.length < 8) {
@@ -195,8 +207,18 @@ export function SignupPage() {
       setError('Passwords do not match.');
       return;
     }
+    if (!invitation) {
+      setNotice(true);
+      setError('Registration is invitation-only. Ask a workspace owner for an invitation link.');
+      return;
+    }
     setError(null);
-    setNotice(true);
+    try {
+      await api.acceptInvitation(invitation, name, password);
+      navigate('/onboarding/user');
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
   };
 
   return (

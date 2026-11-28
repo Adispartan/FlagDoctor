@@ -2744,6 +2744,145 @@ button {
   font-size: 1.2rem;
 }
 
+/* --------------------------- Flag Dependencies -------------------------- */
+
+.dep-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dep-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-3);
+}
+
+.dep-card summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+  list-style: none;
+}
+
+.dep-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.dep-status {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.dep-status-matched {
+  color: var(--success-text);
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+}
+
+.dep-status-missing,
+.dep-status-archived {
+  color: var(--danger-text);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+.dep-status-dynamic {
+  color: var(--info-text);
+  border-color: color-mix(in srgb, var(--info) 40%, transparent);
+}
+
+.dep-status-unknown {
+  color: var(--text-muted);
+}
+
+.dep-tree {
+  margin-top: var(--space-3);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.dep-file-label {
+  font-family: var(--mono);
+  color: var(--text-primary);
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.dep-class-label {
+  margin: 0 0 4px var(--space-3);
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.dep-class ul {
+  margin: 0 0 var(--space-2) calc(var(--space-3) * 2);
+  padding: 0;
+  list-style: disc;
+}
+
+.dep-site {
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+
+.dep-impact {
+  margin: 4px 0 4px calc(var(--space-3) * 1);
+}
+
+.dep-impact-label {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dep-impact ul {
+  margin: 2px 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.dep-impact-node {
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.dep-layer {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.dep-layer-controller {
+  color: var(--info-text);
+  border-color: color-mix(in srgb, var(--info) 40%, transparent);
+}
+
+.dep-layer-service {
+  color: var(--success-text);
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+}
+
+.dep-layer-repository,
+.dep-layer-model {
+  color: var(--warning-text);
+  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+}
+
 .radar-detail p:last-child {
   margin: 0;
   color: var(--muted);

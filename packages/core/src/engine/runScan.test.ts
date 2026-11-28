@@ -91,6 +91,124 @@ describe('runDiagnosticScan status', () => {
     expect(report.error).toBeNull();
   });
 
+  it('builds a dependency graph for every referenced flag, independent of findings', async () => {
+    const responses: Record<string, unknown> = {
+      '/api/v1/projects/': [{ id: 42, name: 'demo', organisation: 1 }],
+      '/api/v1/environments/': {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ id: 11, name: 'Production', api_key: 'env_key', project: 42 }],
+      },
+      '/api/v1/projects/42/features/': {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ id: 7, name: 'new_checkout', type: 'STANDARD', is_archived: false }],
+      },
+      '/api/v1/environments/env_key/featurestates/': {
+        count: 0,
+        next: null,
+        previous: null,
+        results: [],
+      },
+    };
+    const fetchWithFeature: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      const body = responses[url.pathname];
+      return body === undefined ? jsonResponse({ detail: 'Not found' }, 404) : jsonResponse(body);
+    };
+
+    const report = await runDiagnosticScan({
+      ...baseOptions,
+      provider: providerWith([
+        {
+          path: 'src/app.ts',
+          content:
+            "import flagsmith from '@flagsmith/flagsmith';\n" +
+            'export function renderCheckout() {\n' +
+            "  return flagsmith.hasFeature('new_checkout');\n" +
+            '}\n',
+        },
+      ]),
+      fetchImpl: fetchWithFeature,
+    });
+
+    expect(report.status).toBe('completed');
+    expect(report.dependencies).toHaveLength(1);
+    expect(report.dependencies[0]).toMatchObject({
+      flagName: 'new_checkout',
+      status: 'matched',
+      files: ['src/app.ts'],
+      functions: ['renderCheckout'],
+    });
+  });
+
+  it('traces the caller of a flag check even from a file with no flag SDK keyword', async () => {
+    const responses: Record<string, unknown> = {
+      '/api/v1/projects/': [{ id: 42, name: 'demo', organisation: 1 }],
+      '/api/v1/environments/': {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ id: 11, name: 'Production', api_key: 'env_key', project: 42 }],
+      },
+      '/api/v1/projects/42/features/': {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ id: 7, name: 'new_checkout', type: 'STANDARD', is_archived: false }],
+      },
+      '/api/v1/environments/env_key/featurestates/': {
+        count: 0,
+        next: null,
+        previous: null,
+        results: [],
+      },
+    };
+    const fetchWithFeature: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      const body = responses[url.pathname];
+      return body === undefined ? jsonResponse({ detail: 'Not found' }, 404) : jsonResponse(body);
+    };
+
+    const report = await runDiagnosticScan({
+      ...baseOptions,
+      provider: providerWith([
+        {
+          path: 'src/app.ts',
+          content:
+            "import flagsmith from '@flagsmith/flagsmith';\n" +
+            'export function renderCheckout() {\n' +
+            "  return flagsmith.hasFeature('new_checkout');\n" +
+            '}\n',
+        },
+        {
+          // No "flagsmith"/"hasFeature" keyword anywhere, so the flag prefilter
+          // alone would never parse this file; the call graph pass must.
+          path: 'src/CheckoutController.ts',
+          content:
+            "import { renderCheckout } from './app';\n" +
+            'export class CheckoutController {\n' +
+            '  submit() {\n' +
+            '    return renderCheckout();\n' +
+            '  }\n' +
+            '}\n',
+        },
+      ]),
+      fetchImpl: fetchWithFeature,
+    });
+
+    const site = report.dependencies[0]?.sites[0];
+    expect(site?.callers).toContainEqual(
+      expect.objectContaining({
+        className: 'CheckoutController',
+        functionName: 'submit',
+        filePath: 'src/CheckoutController.ts',
+      }),
+    );
+  });
+
   it('reports partial when a source file has a parse error', async () => {
     const report = await runDiagnosticScan({
       ...baseOptions,

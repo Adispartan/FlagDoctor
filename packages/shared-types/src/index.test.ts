@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   confidenceSchema,
   expectedTypeSchema,
+  dependencySiteSchema,
   findingOriginSchema,
   findingSchema,
+  flagDependencySchema,
   flagReferenceSchema,
+  impactNodeSchema,
   flagSnapshotSchema,
   scanReportSchema,
   flagdoctorConfigSchema,
@@ -63,6 +66,12 @@ describe('Phase 1C reporting contracts', () => {
   it('validates a finding and rejects unknown rule ids', () => {
     expect(findingSchema.safeParse(finding).success).toBe(true);
     expect(findingSchema.safeParse({ ...finding, ruleId: 'FD003' }).success).toBe(false);
+  });
+
+  it('accepts an FDLLM finding for AI-assisted analysis', () => {
+    expect(findingSchema.safeParse({ ...finding, ruleId: 'FDLLM', origin: 'llm' }).success).toBe(
+      true,
+    );
   });
 
   it('accepts complete, partial and failed scan statuses', () => {
@@ -161,6 +170,92 @@ describe('canonical scanner contracts', () => {
       false,
     );
     expect(flagReferenceSchema.safeParse({ ...reference, line: 0 }).success).toBe(false);
+  });
+
+  it('defaults enclosingClass/enclosingFunction to null for older references', () => {
+    const parsed = flagReferenceSchema.parse(reference);
+    expect(parsed.enclosingClass).toBeNull();
+    expect(parsed.enclosingFunction).toBeNull();
+    expect(
+      flagReferenceSchema.parse({
+        ...reference,
+        enclosingClass: 'CheckoutController',
+        enclosingFunction: 'renderSummary',
+      }),
+    ).toMatchObject({ enclosingClass: 'CheckoutController', enclosingFunction: 'renderSummary' });
+  });
+
+  it('validates a flag dependency with its sites', () => {
+    const dependency = {
+      flagKey: 'new_checkout',
+      flagName: 'new_checkout',
+      status: 'matched',
+      sites: [
+        {
+          repository: null,
+          filePath: 'src/app.ts',
+          enclosingClass: null,
+          enclosingFunction: 'renderCheckout',
+          line: 4,
+          column: 24,
+          sdk: 'flagsmith-js-client',
+          method: 'hasFeature',
+          expectedType: 'boolean',
+          resolution: 'literal',
+        },
+      ],
+      files: ['src/app.ts'],
+      classes: [],
+      functions: ['renderCheckout'],
+    };
+    expect(flagDependencySchema.safeParse(dependency).success).toBe(true);
+    expect(flagDependencySchema.safeParse({ ...dependency, status: 'retired' }).success).toBe(
+      false,
+    );
+  });
+
+  it('defaults a dependency site to empty caller/callee impact chains', () => {
+    const site = dependencySiteSchema.parse({
+      repository: null,
+      filePath: 'src/app.ts',
+      enclosingClass: null,
+      enclosingFunction: 'renderCheckout',
+      line: 4,
+      column: 24,
+      sdk: 'flagsmith-js-client',
+      method: 'hasFeature',
+      expectedType: 'boolean',
+      resolution: 'literal',
+    });
+    expect(site.callers).toEqual([]);
+    expect(site.callees).toEqual([]);
+
+    expect(
+      impactNodeSchema.safeParse({
+        filePath: 'src/controller.ts',
+        className: 'CheckoutController',
+        functionName: 'handle',
+        layer: 'controller',
+        depth: 1,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('defaults scan report dependencies to an empty array for older reports', () => {
+    const parsed = scanReportSchema.parse({
+      schemaVersion: 1,
+      status: 'completed',
+      project: null,
+      environment: 'production',
+      fetchedAt: null,
+      repository: null,
+      commit: null,
+      summary: { errors: 0, warnings: 0, info: 0, total: 0, scannedFiles: 0, skippedFiles: 0 },
+      findings: [],
+      diagnostics: [],
+      error: null,
+    });
+    expect(parsed.dependencies).toEqual([]);
   });
 
   it('validates wrapper definitions without accepting secrets', () => {

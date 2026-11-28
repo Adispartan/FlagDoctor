@@ -36,6 +36,13 @@ Deliverables:
 
 The detailed architecture proposes TypeScript/JavaScript and Java extractors for the CLI MVP. To manage implementation risk, make TypeScript/JavaScript the first vertical slice and preserve the extractor interface so Java can be added without redesign.
 
+**Pulled forward from Phase 3/4:** every scan now also builds a flag → file/class/function dependency
+map (`ScanReport.dependencies`), visualized in the CLI (`flagdoctor graph`) and in the web dashboard's
+Flag Dependencies page. `flagdoctor analyze` compiles that map plus findings and sends it to an LLM via
+Groq for misconfiguration review (`FDLLM` findings). This is narrower than the Phase 3 FlagRadar graph
+(no environment comparison UI yet beyond findings) and the Phase 4 LLM resolver (this is a one-shot
+analysis step, not inline name resolution) — both remain as scoped below.
+
 ## Phase 2 — Repository integrations and dashboard findings
 
 - GitHub and GitLab source providers with read-only repository access.

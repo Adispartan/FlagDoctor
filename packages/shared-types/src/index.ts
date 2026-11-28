@@ -36,6 +36,10 @@ export const flagReferenceSchema = z.object({
   method: z.string().min(1),
   snippet: z.string(),
   commit: z.string().nullable(),
+  /** Nearest enclosing class/interface/type name at the call site, if any. */
+  enclosingClass: z.string().nullable().default(null),
+  /** Nearest enclosing function/method name at the call site, if any. */
+  enclosingFunction: z.string().nullable().default(null),
 });
 export type FlagReference = z.infer<typeof flagReferenceSchema>;
 
@@ -159,8 +163,8 @@ export const flagSnapshotSchema = z.object({
 });
 export type FlagSnapshot = z.infer<typeof flagSnapshotSchema>;
 
-/** Deterministic Phase 1 rules. */
-export const ruleIdSchema = z.enum(['FD001', 'FD002', 'FD004', 'FD006']);
+/** Deterministic Phase 1 rules, plus FDLLM for optional AI-assisted findings. */
+export const ruleIdSchema = z.enum(['FD001', 'FD002', 'FD004', 'FD006', 'FDLLM']);
 export type RuleId = z.infer<typeof ruleIdSchema>;
 
 /** Canonical finding consumed by both terminal and JSON reporters. */
@@ -180,6 +184,99 @@ export const findingSchema = z.object({
   origin: findingOriginSchema,
 });
 export type Finding = z.infer<typeof findingSchema>;
+
+/** Best-effort architectural layer of a class/function, for impact chains. */
+export const layerSchema = z.enum([
+  'controller',
+  'service',
+  'repository',
+  'model',
+  'component',
+  'other',
+]);
+export type Layer = z.infer<typeof layerSchema>;
+
+/**
+ * One function/method reached while tracing callers/callees of a flag check,
+ * from the static call graph. `depth` counts hops away from the flag site.
+ */
+export const impactNodeSchema = z.object({
+  filePath: z.string().min(1),
+  className: z.string().nullable(),
+  functionName: z.string().min(1),
+  layer: layerSchema,
+  depth: z.number().int().positive(),
+});
+export type ImpactNode = z.infer<typeof impactNodeSchema>;
+
+/**
+ * One static call site contributing to a flag's dependency footprint: the
+ * file, and the nearest enclosing class/function, that reference it, plus
+ * the best-effort call-graph trace of what leads to it and what it leads to.
+ */
+export const dependencySiteSchema = z.object({
+  repository: z.string().nullable(),
+  filePath: z.string().min(1),
+  enclosingClass: z.string().nullable(),
+  enclosingFunction: z.string().nullable(),
+  line: z.number().int().positive(),
+  column: z.number().int().positive(),
+  sdk: z.string().min(1),
+  method: z.string().min(1),
+  expectedType: expectedTypeSchema,
+  resolution: referenceResolutionSchema,
+  /** Functions that (transitively) call into this site, nearest first. */
+  callers: z.array(impactNodeSchema).default([]),
+  /** Functions this site's enclosing function (transitively) calls, nearest first. */
+  callees: z.array(impactNodeSchema).default([]),
+  /**
+   * What the direct callers go on to call besides this check — the
+   * services/repositories/models in the same flow the flag gates.
+   */
+  flow: z.array(impactNodeSchema).default([]),
+});
+export type DependencySite = z.infer<typeof dependencySiteSchema>;
+
+/** Flag status against the scanned environment's snapshot, independent of findings. */
+export const flagDependencyStatusSchema = z.enum([
+  'matched',
+  'missing',
+  'archived',
+  'dynamic',
+  'unknown',
+]);
+export type FlagDependencyStatus = z.infer<typeof flagDependencyStatusSchema>;
+
+/**
+ * Every file, class and function a single flag affects, derived from static
+ * references. `flagKey` is stable even for dynamic/unresolved references.
+ */
+/**
+ * A class (or, for class-less code, a file) whose names share terms with a
+ * flag's name. Inferred from naming only — not evidence of a call — so it
+ * stays separate from the call-graph callers/callees.
+ */
+export const relatedCodeSchema = z.object({
+  filePath: z.string().min(1),
+  className: z.string().nullable(),
+  layer: layerSchema,
+  matchedTerms: z.array(z.string()),
+  functions: z.array(z.string()),
+});
+export type RelatedCode = z.infer<typeof relatedCodeSchema>;
+
+export const flagDependencySchema = z.object({
+  flagKey: z.string().min(1),
+  flagName: z.string().nullable(),
+  status: flagDependencyStatusSchema,
+  sites: z.array(dependencySiteSchema),
+  files: z.array(z.string()),
+  classes: z.array(z.string()),
+  functions: z.array(z.string()),
+  /** Code the flag's name points to, ranked; inferred, not traced. */
+  relatedCode: z.array(relatedCodeSchema).default([]),
+});
+export type FlagDependency = z.infer<typeof flagDependencySchema>;
 
 export const scanDiagnosticSchema = z.object({
   filePath: z.string(),
@@ -210,6 +307,8 @@ export const scanReportSchema = z.object({
   findings: z.array(findingSchema),
   diagnostics: z.array(scanDiagnosticSchema),
   error: z.object({ kind: adapterErrorKindSchema, message: z.string() }).nullable(),
+  /** Which files/classes/functions each flag affects. Empty for older reports. */
+  dependencies: z.array(flagDependencySchema).default([]),
 });
 export type ScanReport = z.infer<typeof scanReportSchema>;
 

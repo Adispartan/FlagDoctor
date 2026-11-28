@@ -39,6 +39,7 @@ const report = (
   ],
   diagnostics: [],
   error: null,
+  dependencies: [],
 });
 
 const scan = (id: string, repository: string | null): StoredScan => ({

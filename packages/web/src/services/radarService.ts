@@ -34,6 +34,7 @@ function stateForFinding(finding: Finding, scanStatus: StoredScan['report']['sta
   if (finding.ruleId === 'FD002') return 'archived';
   if (finding.ruleId === 'FD004') return 'warning';
   if (finding.ruleId === 'FD006') return 'dynamic';
+  if (finding.ruleId === 'FDLLM') return 'warning';
   return 'matched';
 }
 

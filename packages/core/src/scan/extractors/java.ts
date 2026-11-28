@@ -2,7 +2,13 @@ import type { ExpectedType, FlagReference } from '@flagdoctor/shared-types';
 import type { Node } from 'web-tree-sitter';
 import { buildConstantTable, resolveName, scopeChain, type ConstantTable } from '../constants.js';
 import { JAVA_SDK_METHODS } from '../sdkPatterns.js';
-import { buildReference, walk, wrapperByName, type ExtractorContext } from './context.js';
+import {
+  buildReference,
+  javaEnclosingScope,
+  walk,
+  wrapperByName,
+  type ExtractorContext,
+} from './context.js';
 
 const FLAGS_FACTORIES = new Set(['getEnvironmentFlags', 'getIdentityFlags']);
 
@@ -194,6 +200,7 @@ export function extractJavaReferences(root: Node, context: ExtractorContext): Fl
         wrapper?.expectedType ?? inferExpectedType(node, method),
         resolved?.value ?? null,
         resolved ? resolved.resolution : 'dynamic',
+        javaEnclosingScope(node),
       ),
     );
   });

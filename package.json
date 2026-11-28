@@ -20,7 +20,9 @@
     "test": "vitest run",
     "flagdoctor": "node packages/cli/dist/index.js",
     "web:dev": "npm run dev --workspace @flagdoctor/web",
-    "web:build": "npm run build:site --workspace @flagdoctor/web"
+    "web:build": "npm run build:site --workspace @flagdoctor/web",
+    "api:dev": "node packages/api/dist/index.js",
+    "api:migrate": "node packages/api/dist/migrate.js"
   },
   "devDependencies": {
     "@flagdoctor/cli": "*",

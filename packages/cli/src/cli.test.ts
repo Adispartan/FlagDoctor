@@ -262,6 +262,131 @@ describe('flagdoctor scan — offline end-to-end', () => {
   });
 });
 
+describe('flagdoctor graph', () => {
+  it('prints a terminal dependency tree grouped by flag, file and function', async () => {
+    const output = capture();
+    const { fetchImpl } = makeFetch();
+    const code = await runCli(['graph', '--env', 'production'], baseDeps(output, fetchImpl));
+
+    expect(code).toBe(0);
+    expect(output.out()).toContain('Flag dependency map');
+    expect(output.out()).toContain('present_flag');
+    expect(output.out()).toContain('src/app.ts');
+    expect(output.out()).not.toContain('flagsmith.hasFeature');
+    expect(output.err()).toBe('');
+  });
+
+  it('emits schema-shaped JSON for the dependency graph', async () => {
+    const output = capture();
+    const { fetchImpl } = makeFetch();
+    const code = await runCli(
+      ['graph', '--env', 'production', '--format', 'json'],
+      baseDeps(output, fetchImpl),
+    );
+
+    expect(code).toBe(0);
+    const dependencies = JSON.parse(output.out()) as Array<{ flagName: string | null }>;
+    expect(dependencies.some((dependency) => dependency.flagName === 'present_flag')).toBe(true);
+  });
+
+  it('filters to a single flag with --flag', async () => {
+    const output = capture();
+    const { fetchImpl } = makeFetch();
+    const code = await runCli(
+      ['graph', '--env', 'production', '--flag', 'present_flag', '--format', 'json'],
+      baseDeps(output, fetchImpl),
+    );
+
+    expect(code).toBe(0);
+    const dependencies = JSON.parse(output.out()) as Array<{ flagName: string | null }>;
+    expect(dependencies).toHaveLength(1);
+    expect(dependencies[0]?.flagName).toBe('present_flag');
+  });
+});
+
+describe('flagdoctor analyze', () => {
+  it('fails fast with a clear message when GROQ_API_KEY is missing', async () => {
+    const output = capture();
+    const { fetchImpl } = makeFetch();
+    const code = await runCli(['analyze', '--env', 'production'], baseDeps(output, fetchImpl));
+
+    expect(code).toBe(2);
+    expect(output.err()).toContain('GROQ_API_KEY');
+  });
+
+  it('merges Groq findings into the report, using the configured API key as a bearer token', async () => {
+    const output = capture();
+    const { fetchImpl: flagsmithFetch } = makeFetch({ clean: true });
+    const GROQ_KEY = 'groq-secret-key';
+    let groqAuthorization: string | null = null;
+    const fetchImpl: FetchLike = async (input, init) => {
+      const url = String(input);
+      if (url.includes('api.groq.com')) {
+        groqAuthorization = (init?.headers as Record<string, string> | undefined)?.Authorization ?? null;
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    summary: 'present_flag looks fine.',
+                    findings: [
+                      {
+                        flagName: 'present_flag',
+                        filePath: 'src/app.ts',
+                        severity: 'warning',
+                        message: 'Looks suspicious.',
+                        suggestion: null,
+                      },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return flagsmithFetch(input, init);
+    };
+
+    const code = await runCli(['analyze', '--env', 'production', '--format', 'json'], {
+      ...baseDeps(output, fetchImpl),
+      env: { FLAGSMITH_TOKEN: TOKEN, GROQ_API_KEY: GROQ_KEY },
+    });
+
+    expect(code).toBe(0);
+    expect(groqAuthorization).toBe(`Bearer ${GROQ_KEY}`);
+    const report = scanReportSchema.parse(JSON.parse(output.out()));
+    expect(report.findings.some((finding) => finding.ruleId === 'FDLLM')).toBe(true);
+    expect(output.out()).not.toContain(GROQ_KEY);
+  });
+
+  it('redacts the Groq API key from an HTTP error message', async () => {
+    const output = capture();
+    const { fetchImpl: flagsmithFetch } = makeFetch({ clean: true });
+    const GROQ_KEY = 'groq-secret-key';
+    const fetchImpl: FetchLike = async (input, init) => {
+      const url = String(input);
+      if (url.includes('api.groq.com')) {
+        return new Response(JSON.stringify({ error: `invalid key ${GROQ_KEY}` }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return flagsmithFetch(input, init);
+    };
+
+    const code = await runCli(['analyze', '--env', 'production'], {
+      ...baseDeps(output, fetchImpl),
+      env: { FLAGSMITH_TOKEN: TOKEN, GROQ_API_KEY: GROQ_KEY },
+    });
+
+    expect(code).toBe(2);
+    expect(output.err()).not.toContain(GROQ_KEY);
+  });
+});
+
 describe('flagdoctor init', () => {
   it('writes a safe config and never stores the token', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'flagdoctor-init-'));

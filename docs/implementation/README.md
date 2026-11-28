@@ -32,13 +32,14 @@ This directory is **additive planning documentation**. It does not replace or ed
 | [`PHASE_0_BASELINE.md`](./PHASE_0_BASELINE.md) | Verified repository state, existing inventory, dependency map, decisions requiring revision, prerequisites |
 | [`PHASE_1_FD003.md`](./PHASE_1_FD003.md) | Scan coverage contract and cleanup-candidate rule FD003 |
 | [`PHASE_2_BACKEND.md`](./PHASE_2_BACKEND.md) | Fastify backend, PostgreSQL, authentication, credential security, shared contracts, frontend integration |
+| [`ONBOARDING_AND_INTEGRATIONS.md`](./ONBOARDING_AND_INTEGRATIONS.md) | User/project onboarding, Flagsmith token-first connection, GitHub/GitLab OAuth, local codebase selection, CLI device flow, multi-project model |
 | [`PHASE_3_FLAG_RETIREMENT.md`](./PHASE_3_FLAG_RETIREMENT.md) | A — retirement intelligence, branch analysis, patch generation, review/application, validation |
 | [`PHASE_4_GOVERNANCE.md`](./PHASE_4_GOVERNANCE.md) | B — segment/override reads, approval state machine, controlled execution, audit, Slack/Discord |
 | [`PHASE_5_ANALYTICS.md`](./PHASE_5_ANALYTICS.md) | D — event contracts, ingestion, correlation, statistical analysis, dashboard |
 | [`PHASE_6_PRODUCTION_POLICIES.md`](./PHASE_6_PRODUCTION_POLICIES.md) | C — environment identification, policy evaluator, typed confirmation, write gateway |
 | [`PHASE_7_INTEGRATION_RELEASE.md`](./PHASE_7_INTEGRATION_RELEASE.md) | Cross-feature integration, security review, full test strategy, docs, demo, release gate |
 | [`IMPLEMENTATION_STATUS.md`](./IMPLEMENTATION_STATUS.md) | Phase tracker, feature checklists, blockers, test status, commit references |
-| [`TECHNICAL_DECISIONS.md`](./TECHNICAL_DECISIONS.md) | Proposed decisions, required revisions to D-005/D-009/D-010, trade-offs, open approvals |
+| [`TECHNICAL_DECISIONS.md`](./TECHNICAL_DECISIONS.md) | Ratified decisions D-011/D-013/D-014, remaining proposals, trade-offs, open verification requirements |
 
 ## 4. Phase execution order and dependencies
 
@@ -79,7 +80,7 @@ At the start of **every** implementation phase:
 2. Inspect `git status`, the working tree, and the actual source files named in the document. Do not assume the inventory is still current.
 3. Check `IMPLEMENTATION_STATUS.md`: all prerequisite phases must be `COMPLETE`; any `BLOCKED` item must be resolved or explicitly skipped by the user.
 4. Estimate the **full** effort, list expected file changes, external dependencies, credentials and acceptance criteria.
-5. If a decision requires user approval (notably the D-005 revision for the write gateway), stop and ask. Do not implement a substitute.
+5. D-011, D-013 and D-014 are approved; stop and ask for any remaining approval (for example D-015 or D-017). Approval never makes an UNVERIFIED Flagsmith API behavior verified. Do not implement a substitute.
 6. Implement only that phase. Do not pull work from later phases.
 7. Run typecheck, lint, format check, tests and build; fix failures caused by your changes.
 8. Review `git status` and `git diff`; commit only when the phase acceptance criteria are met. Push per `AGENTS.md` and the user's current instructions.
@@ -99,4 +100,4 @@ If the complete phase is not feasible, **stop before starting it**, report the e
 
 ## 7. Current task boundary
 
-The current task is **documentation-only**: create these Markdown files and report them. No TypeScript, JavaScript, Java, JSON, YAML, CSS, HTML, database or configuration file is to be changed; no dependency is to be installed; no feature is to be implemented; no commit or push is to be made.
+The task remains **documentation-only**: create and maintain these Markdown files and report them. On 2026-11-28 the user approved D-011, D-013 and D-014; those decisions were recorded in `docs/DECISIONS.md` and aligned here. No TypeScript, JavaScript, Java, JSON, YAML, CSS, HTML, database or configuration file is to be changed; no dependency is to be installed; no feature is to be implemented; no commit or push is to be made without explicit approval.

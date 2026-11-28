@@ -175,7 +175,7 @@ export function DashboardPage() {
           <span className="panel-meta">Across imported reports</span>
         </div>
         <div className="rule-grid">
-          {(['FD001', 'FD002', 'FD004', 'FD006'] as const).map((rule) => (
+          {(['FD001', 'FD002', 'FD004', 'FD006', 'FDLLM'] as const).map((rule) => (
             <div className="rule-stat" key={rule}>
               <span>{rule}</span>
               <strong>{total(rule)}</strong>

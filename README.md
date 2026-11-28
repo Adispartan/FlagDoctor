@@ -40,6 +40,8 @@ Phase 1B (static scanner) is complete: `@flagdoctor/core` exposes `scanSources()
 
 Phase 1C (Diagnostic rules, CLI and reports) is complete: `flagdoctor init` and `flagdoctor scan` are available; FD001, FD002, FD004 and FD006 are evaluated deterministically in core; terminal and JSON reporters consume the same `Finding[]` data. Dashboard, server, persistence and later-phase rules remain out of scope.
 
+Every scan also builds a flag dependency map — the files, classes and functions each flag affects — independent of whether a finding was raised. `flagdoctor graph` visualizes it in the terminal (or as JSON); the web dashboard's **Flag Dependencies** page (`/dependencies`) visualizes the same data from an imported report. `flagdoctor analyze` compiles the dependency map and findings into a compact context and sends it to an LLM via Groq to look for misconfigurations a deterministic rule cannot catch; its findings come back tagged `FDLLM` and merge into the same report.
+
 ## Prerequisites
 
 - Node.js 22.12 or newer (validated on Node.js 24).
@@ -67,6 +69,14 @@ npm run flagdoctor -- init
 npm run flagdoctor -- scan --env development
 npm run flagdoctor -- scan --env production
 npm run flagdoctor -- scan --env production --format json
+
+# Which files, classes and functions each flag affects (ASCII tree, or --format json)
+npm run flagdoctor -- graph --env production
+npm run flagdoctor -- graph --env production --flag some_flag_name
+
+# Ask an LLM (Groq) to review the dependency map + findings for misconfigurations
+# Requires GROQ_API_KEY in the environment or .env; see .env.example.
+npm run flagdoctor -- analyze --env production
 ```
 
 The `FLAGSMITH_TOKEN` environment variable is required for `scan`; `init` never writes it to `flagdoctor.yaml`. Exit codes: `0` clean completed scan with warning/info only, `1` confirmed errors in a completed scan, `2` configuration/credential/API failure or incomplete (`partial`) source analysis. See `docs/MANUAL_SMOKE_TEST.md` for an optional real-account check.

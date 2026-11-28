@@ -31,6 +31,7 @@ const report = (repository: string | null, ruleId: 'FD001' | 'FD006' = 'FD001'):
   ],
   diagnostics: [],
   error: null,
+  dependencies: [],
 });
 
 const scan: StoredScan = {

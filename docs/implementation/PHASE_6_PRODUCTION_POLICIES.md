@@ -4,7 +4,7 @@
 
 **Depends on:** Phase 4 (identity-based approvals, audit, notifications) and Phase 5 (exposure information for thresholds).
 
-## 1. Required decision change — REQUIRES USER APPROVAL
+## 1. Decision change — APPROVED 2026-11-28 (D-011)
 
 Current `docs/DECISIONS.md` **D-005** says:
 
@@ -14,10 +14,10 @@ Current `docs/DECISIONS.md` **D-005** says:
 
 Phase 6 requires a controlled write pathway. Proposed resolution (new decision, not a silent weakening):
 
-- **D-011 (proposed):** "Scans remain read-only. A separately authenticated, narrowly scoped change gateway may execute explicitly approved Flagsmith operations. It is never invoked by scanning, requires policy evaluation and typed confirmation, and records every attempt in the audit log."
+- **D-011 (APPROVED 2026-11-28, recorded in `docs/DECISIONS.md`):** "Scans remain read-only. A separately authenticated, narrowly scoped change gateway may execute explicitly approved Flagsmith operations. It is never invoked by scanning, requires policy evaluation and typed confirmation, and records every attempt in the audit log."
 - Keep D-005 for scanning; add D-011 for the gateway.
-- Update `PRODUCT_SPEC.md`, `DECISIONS.md`, `README.md` and `ARCHITECTURE.md` accordingly during Phase 7 documentation work.
-- **Do not implement the gateway until the user approves D-011.** There is no acceptable 'dry-run only' substitute that may be called complete.
+- D-011 is already reflected in `docs/DECISIONS.md`, `docs/implementation/TECHNICAL_DECISIONS.md`, `MASTER_PLAN.md`, `PHASE_0_BASELINE.md` and `IMPLEMENTATION_STATUS.md`. Phase 7 must still align root-level canonical docs (`PRODUCT_SPEC.md`, `README.md`, `ARCHITECTURE.md`) without weakening this decision.
+- Implementation still requires Phases 4 and 5 to be COMPLETE and sandbox verification of the write endpoints. There is no acceptable 'dry-run only' substitute that may be called complete.
 
 ## 2. Existing functionality to reuse
 
@@ -199,7 +199,7 @@ FlagDoctor enforces policies for writes that pass through **its own gateway**. I
 
 ## 14. Acceptance criteria
 
-- [ ] D-011 approved and canonical docs updated before implementation.
+- [x] D-011 approved and canonical decision docs updated before implementation (2026-11-28).
 - [ ] Environment identity explicit and visible; no colour-only safety signal.
 - [ ] Policy schema and deterministic evaluator cover all listed condition/requirement types.
 - [ ] Evaluation returns ALLOW/DENY/REQUIRE_CONFIRMATION/REQUIRE_APPROVAL with explanation and evidence.
@@ -213,4 +213,4 @@ FlagDoctor enforces policies for writes that pass through **its own gateway**. I
 
 ## 15. Estimated remaining work
 
-Large: policy language, evaluator, confirmation/approval integration, safe write gateway, audit/notification wiring and extensive adversarial tests. Blocked until D-011 is approved and Phase 4/5 are complete.
+Large: policy language, evaluator, confirmation/approval integration, safe write gateway, audit/notification wiring and extensive adversarial tests. D-011 is approved; work remains blocked until Phases 4 and 5 are COMPLETE and the write endpoints are verified in an isolated Flagsmith sandbox.

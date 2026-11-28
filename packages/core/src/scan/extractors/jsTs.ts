@@ -7,7 +7,13 @@ import {
   type ConstantTable,
 } from '../constants.js';
 import { JS_SDK_IMPORTS, JS_SDK_METHODS, type SdkMethod } from '../sdkPatterns.js';
-import { buildReference, walk, wrapperByName, type ExtractorContext } from './context.js';
+import {
+  buildReference,
+  jsEnclosingScope,
+  walk,
+  wrapperByName,
+  type ExtractorContext,
+} from './context.js';
 
 function collectIdentifiers(node: Node, into: Set<string>): void {
   if (node.type === 'identifier') into.add(node.text);
@@ -146,6 +152,7 @@ export function extractJsTsReferences(root: Node, context: ExtractorContext): Fl
         expectedType,
         resolved?.value ?? null,
         resolved ? resolved.resolution : 'dynamic',
+        jsEnclosingScope(node),
       ),
     );
   });

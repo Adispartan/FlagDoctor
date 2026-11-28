@@ -36,6 +36,7 @@ function scan(
     ],
     diagnostics: [],
     error: null,
+    dependencies: [],
   };
   return { id: `${environment}-${flagName}`, importedAt: '2026-11-28T00:00:00.000Z', report };
 }

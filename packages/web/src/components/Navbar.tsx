@@ -59,7 +59,7 @@ export function Navbar() {
           GitHub
         </a>
         <ThemeToggle />
-        <Link className="nav-cta" to="/dashboard" onClick={() => setOpen(false)}>
+        <Link className="nav-cta" to="/onboarding/user" onClick={() => setOpen(false)}>
           Get Started <span aria-hidden="true">↗</span>
         </Link>
       </nav>
