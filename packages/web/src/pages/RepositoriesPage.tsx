@@ -12,8 +12,11 @@ import { WORKFLOW_COMMANDS } from '../data.js';
 import { ApiError } from '../services/apiClient.js';
 import {
   addLocalCodebase,
+  addRemoteCodebases,
+  loadRemoteRepositories,
   loadRepositoryViews,
   removeCodebase,
+  type RemoteProviderRepositories,
 } from '../services/repositoryApi.js';
 import type { RepositoryView } from '../services/repositoryService.js';
 
@@ -39,6 +42,12 @@ export function RepositoriesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RepositoryView | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [tab, setTab] = useState<'remote' | 'local'>('remote');
+  const [remoteGroups, setRemoteGroups] = useState<RemoteProviderRepositories[] | null>(null);
+  const [remoteQuery, setRemoteQuery] = useState('');
+  const [selectedRepos, setSelectedRepos] = useState<string[]>([]);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const refresh = (): void => {
     setLoadError(null);
@@ -46,11 +55,60 @@ export function RepositoriesPage() {
       .then(setRepositories)
       .catch((caught: unknown) => {
         if (caught instanceof ApiError && caught.status === 401) navigate('/login');
-        else setLoadError(caught instanceof Error ? caught.message : 'Could not load repositories.');
+        else
+          setLoadError(caught instanceof Error ? caught.message : 'Could not load repositories.');
         setRepositories([]);
       });
   };
   useEffect(refresh, []);
+
+  const openDrawer = (): void => {
+    setDrawerOpen(true);
+    setTab('remote');
+    setRemoteGroups(null);
+    setRemoteQuery('');
+    setSelectedRepos([]);
+    setRemoteError(null);
+    setFormError(null);
+    loadRemoteRepositories()
+      .then(setRemoteGroups)
+      .catch((caught: unknown) => {
+        if (caught instanceof ApiError && caught.status === 401) navigate('/login');
+        else
+          setRemoteError(
+            caught instanceof Error ? caught.message : 'Could not load connected repositories.',
+          );
+        setRemoteGroups([]);
+      });
+  };
+
+  const toggleRepo = (key: string): void => {
+    setSelectedRepos((current) =>
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+    );
+  };
+
+  const onAddRemote = (): void => {
+    const chosen = (remoteGroups ?? []).flatMap((group) =>
+      group.repositories
+        .filter((repository) => selectedRepos.includes(`${group.provider}:${repository.id}`))
+        .map((repository) => ({ ...repository, provider: group.provider })),
+    );
+    if (chosen.length === 0) return;
+    setSaving(true);
+    setRemoteError(null);
+    addRemoteCodebases(chosen)
+      .then(() => {
+        setDrawerOpen(false);
+        refresh();
+      })
+      .catch((caught: unknown) =>
+        setRemoteError(
+          caught instanceof Error ? caught.message : 'Could not add the selected repositories.',
+        ),
+      )
+      .finally(() => setSaving(false));
+  };
 
   const languages = useMemo(
     () => Array.from(new Set((repositories ?? []).flatMap((repo) => repo.languages))).sort(),
@@ -108,7 +166,7 @@ export function RepositoriesPage() {
       title="Repositories"
       description="Codebases saved on your project (onboarding, flagdoctor init, or added here), with their scan activity."
       actions={
-        <button type="button" className="button button-primary" onClick={() => setDrawerOpen(true)}>
+        <button type="button" className="button button-primary" onClick={openDrawer}>
           Add Repository <span aria-hidden="true">+</span>
         </button>
       }
@@ -201,13 +259,9 @@ export function RepositoriesPage() {
         {repositories.length === 0 ? (
           <EmptyState
             title="Your codebases belong here."
-            description="Add a local source directory to scan from the server, or connect GitHub/GitLab in project onboarding."
+            description="Add repositories from a connected GitHub/GitLab account, or a local directory for the server to scan."
             actions={
-              <button
-                type="button"
-                className="button button-primary"
-                onClick={() => setDrawerOpen(true)}
-              >
+              <button type="button" className="button button-primary" onClick={openDrawer}>
                 Add Repository
               </button>
             }
@@ -279,11 +333,7 @@ export function RepositoriesPage() {
 
       {drawerOpen && (
         <div className="modal-backdrop" onClick={() => setDrawerOpen(false)} role="presentation">
-          <form
-            className="side-drawer"
-            onSubmit={onSubmit}
-            onClick={(event) => event.stopPropagation()}
-          >
+          <aside className="side-drawer" onClick={(event) => event.stopPropagation()}>
             <div className="panel-head">
               <h2>Add Repository</h2>
               <button
@@ -295,26 +345,129 @@ export function RepositoriesPage() {
                 ×
               </button>
             </div>
-            <label>
-              Source directory
-              <input
-                value={form.path}
-                placeholder="repos/my-app"
-                onChange={(event) => setForm({ path: event.target.value })}
-              />
-              <small>
-                Relative to the directory the API is allowed to scan (FLAGDOCTOR_SCAN_ROOT).
-              </small>
-            </label>
-            {formError && (
-              <p className="field-error" role="alert">
-                {formError}
-              </p>
+
+            <div className="drawer-actions">
+              <button
+                type="button"
+                className={tab === 'remote' ? 'button button-primary' : 'button button-ghost'}
+                onClick={() => setTab('remote')}
+              >
+                Connected accounts
+              </button>
+              <button
+                type="button"
+                className={tab === 'local' ? 'button button-primary' : 'button button-ghost'}
+                onClick={() => setTab('local')}
+              >
+                Local directory
+              </button>
+            </div>
+
+            {remoteError && <ErrorState message={remoteError} />}
+
+            {tab === 'remote' ? (
+              remoteGroups === null ? (
+                <LoadingSkeleton rows={3} />
+              ) : remoteGroups.length === 0 ? (
+                <EmptyState
+                  title="No connected code hosting account"
+                  description="Connect GitHub or GitLab in project onboarding, then come back to pick repositories."
+                  actions={
+                    <Link
+                      className="button button-ghost"
+                      to="/onboarding/project"
+                      onClick={() => setDrawerOpen(false)}
+                    >
+                      Connect an account
+                    </Link>
+                  }
+                />
+              ) : (
+                <>
+                  <label>
+                    Search repositories
+                    <input
+                      type="search"
+                      value={remoteQuery}
+                      placeholder="owner/name"
+                      onChange={(event) => setRemoteQuery(event.target.value)}
+                    />
+                  </label>
+                  {remoteGroups.map((group) => {
+                    const needle = remoteQuery.trim().toLowerCase();
+                    const rows = group.repositories.filter((repository) =>
+                      repository.fullName.toLowerCase().includes(needle),
+                    );
+                    return (
+                      <section key={group.provider} className="form-step">
+                        <div className="panel-head">
+                          <h3>{group.provider === 'github' ? 'GitHub' : 'GitLab'}</h3>
+                          <span className="panel-meta">{rows.length} REPOS</span>
+                        </div>
+                        {group.error && <ErrorState message={group.error} />}
+                        {rows.length === 0 ? (
+                          <p className="form-hint">No matching repositories.</p>
+                        ) : (
+                          rows.map((repository) => {
+                            const key = `${group.provider}:${repository.id}`;
+                            const added = (repositories ?? []).some((repo) =>
+                              repo.path.includes(repository.fullName),
+                            );
+                            return (
+                              <label className="detail-line" key={key}>
+                                <input
+                                  type="checkbox"
+                                  checked={selectedRepos.includes(key)}
+                                  disabled={added}
+                                  onChange={() => toggleRepo(key)}
+                                />
+                                <strong>{repository.fullName}</strong>
+                                {added && <span className="panel-meta">ADDED</span>}
+                              </label>
+                            );
+                          })
+                        )}
+                      </section>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    disabled={saving || selectedRepos.length === 0}
+                    onClick={onAddRemote}
+                  >
+                    {saving ? 'Adding…' : `Add selected (${selectedRepos.length})`}
+                  </button>
+                  <p className="form-hint">
+                    Selected repositories are saved as codebases; scans clone them with the stored
+                    OAuth token, which never reaches the browser.
+                  </p>
+                </>
+              )
+            ) : (
+              <form className="app-form" onSubmit={onSubmit}>
+                <label>
+                  Source directory
+                  <input
+                    value={form.path}
+                    placeholder="repos/my-app"
+                    onChange={(event) => setForm({ path: event.target.value })}
+                  />
+                  <small>
+                    Relative to the directory the API is allowed to scan (FLAGDOCTOR_SCAN_ROOT).
+                  </small>
+                </label>
+                {formError && (
+                  <p className="field-error" role="alert">
+                    {formError}
+                  </p>
+                )}
+                <button type="submit" className="button button-primary">
+                  Save codebase
+                </button>
+              </form>
             )}
-            <button type="submit" className="button button-primary">
-              Save codebase
-            </button>
-          </form>
+          </aside>
         </div>
       )}
 

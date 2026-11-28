@@ -44,3 +44,62 @@ export async function removeCodebase(codebaseId: string): Promise<void> {
   if (!active) return;
   await api.deleteCodebase(active.workspaceId, active.projectId, codebaseId);
 }
+
+export type OAuthProviderName = 'github' | 'gitlab';
+
+export interface RemoteProviderRepositories {
+  readonly provider: OAuthProviderName;
+  readonly repositories: Array<{ id: string; fullName: string }>;
+  readonly error: string | null;
+}
+
+/** Repositories offered by every connected, non-revoked GitHub/GitLab account. */
+export async function loadRemoteRepositories(): Promise<RemoteProviderRepositories[]> {
+  const active = await resolveActiveProject();
+  if (!active) return [];
+  const summary = await api.summary(active.workspaceId, active.projectId);
+  const connected = summary.oauth.filter(
+    (
+      connection,
+    ): connection is { provider: OAuthProviderName; providerAccountId: string; revoked: boolean } =>
+      !connection.revoked && (connection.provider === 'github' || connection.provider === 'gitlab'),
+  );
+  return Promise.all(
+    connected.map(async ({ provider }) => {
+      try {
+        const result = await api.repositories(active.workspaceId, active.projectId, provider);
+        return { provider, repositories: result.repositories, error: null };
+      } catch (caught) {
+        return {
+          provider,
+          repositories: [],
+          error:
+            caught instanceof Error ? caught.message : `Could not list ${provider} repositories.`,
+        };
+      }
+    }),
+  );
+}
+
+/** Adds selected provider repositories to the active project's codebases. */
+export async function addRemoteCodebases(
+  repositories: ReadonlyArray<{
+    id: string;
+    fullName: string;
+    provider: OAuthProviderName;
+  }>,
+): Promise<void> {
+  if (repositories.length === 0) return;
+  const active = await resolveActiveProject();
+  if (!active) throw new Error('Create a project first.');
+  await api.selectCodebases(
+    active.workspaceId,
+    active.projectId,
+    repositories.map((repository) => ({
+      id: repository.id,
+      fullName: repository.fullName,
+      provider: repository.provider,
+    })),
+    [],
+  );
+}
