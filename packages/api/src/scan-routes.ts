@@ -3,9 +3,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   analyzeReport,
+  errorMessage,
   GroqAdapterError,
   GroqClient,
   LocalProvider,
+  redact,
   runDiagnosticScan,
   scanReportSchema,
   type FetchLike,
@@ -14,6 +16,7 @@ import {
 } from '@flagdoctor/core';
 import type { ApiConfig } from './config.js';
 import { decryptSecret, hashToken, newId } from './crypto.js';
+import type { CloneRepository } from './remote-source.js';
 import type {
   Role,
   ScanKind,
@@ -31,6 +34,7 @@ export interface ScanRouteContext {
   readonly config: ApiConfig;
   readonly store: Store;
   readonly fetchImpl?: FetchLike;
+  readonly cloneRepository: CloneRepository;
   fail(statusCode: number, message: string): never;
   bodyOf<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T>;
   param(request: FastifyRequest, name: string): string;
@@ -51,6 +55,10 @@ function toIso(value: unknown): string {
 
 function publicScan(scan: ScanSummaryRecord): ScanSummaryRecord {
   return { ...scan, createdAt: toIso(scan.createdAt) };
+}
+
+function isHttpError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'statusCode' in error;
 }
 
 /** Scans, dependency maps and project config shared by the CLI, API and web app. */
@@ -252,12 +260,16 @@ export function registerScanRoutes(context: ScanRouteContext): void {
     const { workspaceId, projectId, user } = await projectContext(request);
     requireCsrf(request);
     if (config.groqApiKey === '') {
-      fail(503, 'AI analysis is not configured on this server (set GROQ_API_KEY and restart the API).');
+      fail(
+        503,
+        'AI analysis is not configured on this server (set GROQ_API_KEY and restart the API).',
+      );
     }
     const stored = await store.findScan(projectId, param(request, 'scanId'));
     if (!stored) fail(404, 'Scan not found');
     const parsed = scanReportSchema.safeParse(stored.report);
-    if (!parsed.success) fail(422, 'This scan cannot be analyzed: its report is not in a supported format.');
+    if (!parsed.success)
+      fail(422, 'This scan cannot be analyzed: its report is not in a supported format.');
     if (parsed.data.status === 'failed') {
       fail(409, 'This scan failed, so there is no data to analyze. Run a new scan first.');
     }
@@ -273,9 +285,12 @@ export function registerScanRoutes(context: ScanRouteContext): void {
     } catch (error) {
       if (!(error instanceof GroqAdapterError)) throw error;
       // Messages are already redacted by the client; map the cause to a useful status.
-      if (error.kind === 'rate_limited') fail(429, 'The AI provider is rate limiting requests. Try again shortly.');
-      if (error.kind === 'timeout') fail(504, 'The AI provider took too long to answer. Try again.');
-      if (error.kind === 'authentication') fail(502, 'The AI provider rejected the server credentials (check GROQ_API_KEY).');
+      if (error.kind === 'rate_limited')
+        fail(429, 'The AI provider is rate limiting requests. Try again shortly.');
+      if (error.kind === 'timeout')
+        fail(504, 'The AI provider took too long to answer. Try again.');
+      if (error.kind === 'authentication')
+        fail(502, 'The AI provider rejected the server credentials (check GROQ_API_KEY).');
       fail(502, `AI analysis failed: ${error.message}`);
     }
 
@@ -297,7 +312,11 @@ export function registerScanRoutes(context: ScanRouteContext): void {
     reply.code(201);
     return {
       scan: publicScan(summary),
-      analysis: { model: analyzed.model, summary: analyzed.summary, findings: analyzed.aiFindings.length },
+      analysis: {
+        model: analyzed.model,
+        summary: analyzed.summary,
+        findings: analyzed.aiFindings.length,
+      },
     };
   });
 
@@ -342,7 +361,11 @@ export function registerScanRoutes(context: ScanRouteContext): void {
     },
   );
 
-  /** Server-side scan of a saved local codebase using the project's Flagsmith connection. */
+  /**
+   * Server-side scan of a saved codebase. Local codebases are scanned in place;
+   * GitHub/GitLab codebases are cloned into a temporary directory with the
+   * project's encrypted OAuth token and removed after the scan.
+   */
   app.post(`${scansBase}/run`, async (request, reply) => {
     const { workspaceId, projectId, user } = await projectContext(request);
     requireCsrf(request);
@@ -355,59 +378,107 @@ export function registerScanRoutes(context: ScanRouteContext): void {
     const mappings = await store.listEnvironmentMappings(projectId);
     const mapping = mappings.find((candidate) => candidate.alias === input.environment);
     if (!mapping) fail(400, `No Flagsmith environment is mapped to '${input.environment}'`);
-    const locals = (await store.listCodebases(projectId)).filter(
-      (codebase) => codebase.provider === 'local',
-    );
+    const codebases = await store.listCodebases(projectId);
     const codebase = input.codebaseId
-      ? locals.find((candidate) => candidate.id === input.codebaseId)
-      : locals[0];
-    if (!codebase) fail(409, 'Add a local codebase to scan from the server');
-    if (context.pathEscapes(codebase.externalRepoId)) fail(400, 'Local path is not allowed');
-    const base = path.resolve(config.scanRoot);
-    const root = path.resolve(base, codebase.externalRepoId);
-    if (root !== base && !root.startsWith(`${base}${path.sep}`)) {
-      fail(400, 'Local path is outside the server scan root');
+      ? codebases.find((candidate) => candidate.id === input.codebaseId)
+      : codebases[0];
+    if (!codebase) fail(409, 'Add a codebase to scan from the server');
+    if (
+      codebase.provider !== 'local' &&
+      codebase.provider !== 'github' &&
+      codebase.provider !== 'gitlab'
+    ) {
+      fail(400, 'Unsupported codebase provider');
     }
 
-    const flagdoctorConfig: FlagdoctorConfig = {
-      version: 1,
-      repository: { root, include: [], exclude: [] },
-      flagsmith: {
-        baseUrl: connection.baseUrl,
-        project: /^\d+$/.test(connection.projectRef)
-          ? Number(connection.projectRef)
-          : connection.projectRef,
-        environments: Object.fromEntries(
-          mappings.map((item) => [item.alias, item.flagsmithEnvironment]),
-        ),
-      },
-    };
-    const report = await runDiagnosticScan({
-      provider: new LocalProvider({ root }),
-      config: flagdoctorConfig,
-      token: decryptSecret(connection.encryptedToken, config.credentialEncryptionKey),
-      environment: input.environment,
-      environmentKey: mapping.flagsmithEnvironment,
-      repository: codebase.displayName,
-      fetchImpl: context.fetchImpl,
-    });
-    const summary = await saveScan({
-      projectId,
-      userId: user.id,
-      kind: 'scan',
-      source: 'web',
-      report,
-    });
-    await store.createAuditEvent({
-      workspaceId,
-      actorId: user.id,
-      eventType: 'scan.run',
-      targetType: 'project',
-      targetId: projectId,
-      metadata: { scanId: summary.id, environment: input.environment, status: summary.status },
-    });
-    reply.code(201);
-    return { scan: publicScan(summary) };
+    let root: string;
+    let repository: string;
+    let commit: string | null = null;
+    let cleanup: (() => Promise<void>) | null = null;
+    let remoteSecret: string | null = null;
+    try {
+      if (codebase.provider === 'local') {
+        if (context.pathEscapes(codebase.externalRepoId)) fail(400, 'Local path is not allowed');
+        const base = path.resolve(config.scanRoot);
+        root = path.resolve(base, codebase.externalRepoId);
+        if (root !== base && !root.startsWith(`${base}${path.sep}`)) {
+          fail(400, 'Local path is outside the server scan root');
+        }
+        repository = codebase.displayName;
+      } else {
+        const oauth = await store.findOAuthConnection(projectId, codebase.provider);
+        if (!oauth || oauth.revokedAt !== null) {
+          fail(409, `Connect ${codebase.provider} to scan this codebase`);
+        }
+        remoteSecret = decryptSecret(oauth.encryptedToken, config.credentialEncryptionKey);
+        const clone = await context.cloneRepository({
+          provider: codebase.provider,
+          fullName: codebase.displayName,
+          token: remoteSecret,
+          apiUrl: config[codebase.provider].apiUrl,
+        });
+        root = clone.root;
+        cleanup = clone.cleanup;
+        commit = clone.commit;
+        repository = codebase.displayName;
+      }
+
+      const flagdoctorConfig: FlagdoctorConfig = {
+        version: 1,
+        repository: { root, include: [], exclude: [] },
+        flagsmith: {
+          baseUrl: connection.baseUrl,
+          project: /^\d+$/.test(connection.projectRef)
+            ? Number(connection.projectRef)
+            : connection.projectRef,
+          environments: Object.fromEntries(
+            mappings.map((item) => [item.alias, item.flagsmithEnvironment]),
+          ),
+        },
+      };
+      const report = await runDiagnosticScan({
+        provider: new LocalProvider({ root }),
+        config: flagdoctorConfig,
+        token: decryptSecret(connection.encryptedToken, config.credentialEncryptionKey),
+        environment: input.environment,
+        environmentKey: mapping.flagsmithEnvironment,
+        repository,
+        commit,
+        fetchImpl: context.fetchImpl,
+      });
+      const summary = await saveScan({
+        projectId,
+        userId: user.id,
+        kind: 'scan',
+        source: 'web',
+        report,
+      });
+      await store.createAuditEvent({
+        workspaceId,
+        actorId: user.id,
+        eventType: 'scan.run',
+        targetType: 'project',
+        targetId: projectId,
+        metadata: {
+          scanId: summary.id,
+          environment: input.environment,
+          status: summary.status,
+          provider: codebase.provider,
+          repository,
+        },
+      });
+      reply.code(201);
+      return { scan: publicScan(summary) };
+    } catch (error) {
+      if (isHttpError(error)) throw error;
+      if (codebase.provider !== 'local') {
+        const detail = redact(errorMessage(error), remoteSecret ? [remoteSecret] : []);
+        fail(502, `Remote scan failed: ${detail}`);
+      }
+      throw error;
+    } finally {
+      if (cleanup) await cleanup();
+    }
   });
 
   /** Latest flag dependency map per environment, for the Flag Dependencies page. */

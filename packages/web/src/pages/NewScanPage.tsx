@@ -42,8 +42,8 @@ export function NewScanPage() {
       .catch(() => setSummary(null));
   }, []);
 
-  const localCodebases = (summary?.codebases ?? []).filter((codebase) => codebase.provider === 'local');
-  const canRunOnServer = Boolean(summary?.flagsmith) && localCodebases.length > 0;
+  const codebases = summary?.codebases ?? [];
+  const canRunOnServer = Boolean(summary?.flagsmith) && codebases.length > 0;
 
   const onRunOnServer = async (): Promise<void> => {
     setRunning(true);
@@ -230,9 +230,9 @@ export function NewScanPage() {
                   value={serverCodebase}
                   onChange={(event) => setServerCodebase(event.target.value)}
                 >
-                  {localCodebases.map((codebase) => (
+                  {codebases.map((codebase) => (
                     <option key={codebase.id} value={codebase.id}>
-                      {codebase.displayName}
+                      {codebase.displayName} ({codebase.provider})
                     </option>
                   ))}
                 </select>
@@ -249,9 +249,10 @@ export function NewScanPage() {
             </div>
           ) : (
             <p className="panel-copy">
-              Connect Flagsmith and add a local codebase in project onboarding (or{' '}
+              Connect Flagsmith and add a GitHub, GitLab or local codebase in project onboarding (or{' '}
               <code>flagdoctor init</code> after <code>flagdoctor login</code>) to run scans from
-              here. The Flagsmith token stays on the server and is never sent to the browser.
+              here. Remote repositories are cloned with the stored OAuth token; tokens stay on the
+              server and are never sent to the browser.
             </p>
           )}
         </section>

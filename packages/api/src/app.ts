@@ -21,6 +21,7 @@ import {
   fetchProviderIdentity,
   fetchProviderRepositories,
 } from './oauth.js';
+import { cloneRepository, type CloneRepository } from './remote-source.js';
 import { registerScanRoutes } from './scan-routes.js';
 import type { Store, User, Workspace, Role, OAuthProvider } from './store-types.js';
 
@@ -88,6 +89,8 @@ export interface AppOptions {
   readonly config: ApiConfig;
   readonly store: Store;
   readonly fetchImpl?: FetchLike;
+  /** Injectable for tests; production clones with the server-side OAuth token. */
+  readonly cloneRepository?: CloneRepository;
 }
 
 export function buildApp(options: AppOptions): FastifyInstance {
@@ -829,6 +832,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     config,
     store,
     fetchImpl: options.fetchImpl,
+    cloneRepository: options.cloneRepository ?? cloneRepository,
     fail,
     bodyOf,
     param,

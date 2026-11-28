@@ -1,11 +1,14 @@
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike, ScanReport } from '@flagdoctor/core';
 import { buildApp } from './app.js';
 import { parseApiConfig } from './config.js';
-import { randomToken } from './crypto.js';
+import { encryptSecret, randomToken } from './crypto.js';
 import { MemoryStore } from './memory-store.js';
+import type { CloneOptions } from './remote-source.js';
 
 const fixtureRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -42,7 +45,8 @@ function groqFetch(
       authorization: headers?.Authorization ?? null,
       body: JSON.parse(String(init?.body)),
     });
-    if (behaviour === 'unauthorized') return json({ error: { message: `bad key ${GROQ_KEY}` } }, 401);
+    if (behaviour === 'unauthorized')
+      return json({ error: { message: `bad key ${GROQ_KEY}` } }, 401);
     if (behaviour === 'rate_limited') return json({ error: { message: 'slow down' } }, 429);
     return json({
       choices: [
@@ -94,9 +98,18 @@ function flagsmithFetch(): FetchLike {
     identity: null,
     feature_segment: null,
   });
-  const features = [feature(1, 'present_flag'), feature(3, 'archived_flag', true), feature(4, 'font_size')];
+  const features = [
+    feature(1, 'present_flag'),
+    feature(3, 'archived_flag', true),
+    feature(4, 'font_size'),
+  ];
   const states = [state(1, true), state(4, '12')];
-  const page = (results: unknown[]) => ({ count: results.length, next: null, previous: null, results });
+  const page = (results: unknown[]) => ({
+    count: results.length,
+    next: null,
+    previous: null,
+    results,
+  });
   return async (input) => {
     const url = new URL(String(input));
     switch (url.pathname) {
@@ -126,7 +139,16 @@ function cookieJar(response: { headers: Record<string, unknown> }): Record<strin
   return jar;
 }
 
-async function setup(options: { groq?: 'ok' | 'unauthorized' | 'rate_limited' | 'none' } = {}) {
+async function setup(
+  options: {
+    groq?: 'ok' | 'unauthorized' | 'rate_limited' | 'none';
+    cloneRepository?: (input: CloneOptions) => Promise<{
+      root: string;
+      commit: string | null;
+      cleanup(): Promise<void>;
+    }>;
+  } = {},
+) {
   const store = new MemoryStore();
   const upstream = flagsmithFetch();
   const groq = groqFetch(upstream, options.groq === 'none' ? 'ok' : (options.groq ?? 'ok'));
@@ -134,6 +156,7 @@ async function setup(options: { groq?: 'ok' | 'unauthorized' | 'rate_limited' | 
     config: testConfig(options.groq && options.groq !== 'none' ? { GROQ_API_KEY: GROQ_KEY } : {}),
     store,
     fetchImpl: groq.fetchImpl,
+    cloneRepository: options.cloneRepository,
   });
 
   const signup = await app.inject({
@@ -180,7 +203,11 @@ async function setup(options: { groq?: 'ok' | 'unauthorized' | 'rate_limited' | 
     payload: { code, workspaceId, projectId },
   });
   expect(confirmed.statusCode).toBe(200);
-  const token = await app.inject({ method: 'POST', url: '/api/v1/cli/device/token', payload: { code } });
+  const token = await app.inject({
+    method: 'POST',
+    url: '/api/v1/cli/device/token',
+    payload: { code },
+  });
   const cli = { authorization: `Bearer ${String(token.json().token)}` };
 
   return { app, store, web, cli, base, workspaceId, projectId, groqCalls: groq.calls };
@@ -232,7 +259,10 @@ function report(overrides: Partial<ScanReport> = {}): ScanReport {
 }
 
 describe('AI analysis', () => {
-  async function stored(ctx: Awaited<ReturnType<typeof setup>>, overrides: Partial<ScanReport> = {}) {
+  async function stored(
+    ctx: Awaited<ReturnType<typeof setup>>,
+    overrides: Partial<ScanReport> = {},
+  ) {
     const uploaded = await ctx.app.inject({
       method: 'POST',
       url: '/api/v1/cli/scans',
@@ -244,19 +274,34 @@ describe('AI analysis', () => {
 
   it('reports whether AI is available without ever returning the key', async () => {
     const off = await setup();
-    const offSummary = await off.app.inject({ method: 'GET', url: `${off.base}/summary`, headers: off.web });
+    const offSummary = await off.app.inject({
+      method: 'GET',
+      url: `${off.base}/summary`,
+      headers: off.web,
+    });
     expect(offSummary.json().ai.configured).toBe(false);
 
     const on = await setup({ groq: 'ok' });
-    const onSummary = await on.app.inject({ method: 'GET', url: `${on.base}/summary`, headers: on.web });
-    expect(onSummary.json().ai).toMatchObject({ configured: true, model: expect.stringMatching(/^qwen\//) });
+    const onSummary = await on.app.inject({
+      method: 'GET',
+      url: `${on.base}/summary`,
+      headers: on.web,
+    });
+    expect(onSummary.json().ai).toMatchObject({
+      configured: true,
+      model: expect.stringMatching(/^qwen\//),
+    });
     expect(onSummary.body).not.toContain(GROQ_KEY);
   }, 20000);
 
   it('is unavailable (503) until GROQ_API_KEY is set on the server', async () => {
     const ctx = await setup();
     const scanId = await stored(ctx);
-    const response = await ctx.app.inject({ method: 'POST', url: `${ctx.base}/scans/${scanId}/analyze`, headers: ctx.web });
+    const response = await ctx.app.inject({
+      method: 'POST',
+      url: `${ctx.base}/scans/${scanId}/analyze`,
+      headers: ctx.web,
+    });
     expect(response.statusCode).toBe(503);
     expect(response.body).toContain('GROQ_API_KEY');
   }, 20000);
@@ -265,7 +310,11 @@ describe('AI analysis', () => {
     const ctx = await setup({ groq: 'ok' });
     const scanId = await stored(ctx);
 
-    const response = await ctx.app.inject({ method: 'POST', url: `${ctx.base}/scans/${scanId}/analyze`, headers: ctx.web });
+    const response = await ctx.app.inject({
+      method: 'POST',
+      url: `${ctx.base}/scans/${scanId}/analyze`,
+      headers: ctx.web,
+    });
     expect(response.statusCode).toBe(201);
     expect(response.json().scan).toMatchObject({ kind: 'analyze', source: 'web' });
     expect(response.json().analysis.findings).toBe(1);
@@ -280,19 +329,36 @@ describe('AI analysis', () => {
     expect(sent).toContain('missing_flag');
     expect(sent).toContain('FD001');
 
-    const analyzed = await ctx.app.inject({ method: 'GET', url: `${ctx.base}/scans/${analyzedId}`, headers: ctx.web });
+    const analyzed = await ctx.app.inject({
+      method: 'GET',
+      url: `${ctx.base}/scans/${analyzedId}`,
+      headers: ctx.web,
+    });
     const body = analyzed.json().report as ScanReport;
-    expect(body.analysis).toMatchObject({ provider: 'groq', summary: expect.stringContaining('present_flag') });
+    expect(body.analysis).toMatchObject({
+      provider: 'groq',
+      summary: expect.stringContaining('present_flag'),
+    });
     const ai = body.findings.find((finding) => finding.origin === 'llm');
     expect(ai).toMatchObject({ ruleId: 'FDLLM', confidence: 'low', severity: 'warning' });
     expect(body.findings.some((finding) => finding.ruleId === 'FD001')).toBe(true);
     expect(body.summary.errors).toBe(1);
 
-    const original = await ctx.app.inject({ method: 'GET', url: `${ctx.base}/scans/${scanId}`, headers: ctx.web });
+    const original = await ctx.app.inject({
+      method: 'GET',
+      url: `${ctx.base}/scans/${scanId}`,
+      headers: ctx.web,
+    });
     expect((original.json().report as ScanReport).analysis ?? null).toBeNull();
-    expect((original.json().report as ScanReport).findings.some((finding) => finding.origin === 'llm')).toBe(false);
+    expect(
+      (original.json().report as ScanReport).findings.some((finding) => finding.origin === 'llm'),
+    ).toBe(false);
 
-    const audit = await ctx.app.inject({ method: 'GET', url: `${ctx.base}/audit`, headers: ctx.web });
+    const audit = await ctx.app.inject({
+      method: 'GET',
+      url: `${ctx.base}/audit`,
+      headers: ctx.web,
+    });
     expect(audit.body).toContain('scan.analyzed');
     expect(audit.body + analyzed.body + response.body).not.toContain(GROQ_KEY);
   }, 20000);
@@ -300,13 +366,30 @@ describe('AI analysis', () => {
   it('requires CSRF, an existing scan and a scan that produced data', async () => {
     const ctx = await setup({ groq: 'ok' });
     const scanId = await stored(ctx);
-    const noCsrf = await ctx.app.inject({ method: 'POST', url: `${ctx.base}/scans/${scanId}/analyze`, headers: { cookie: ctx.web.cookie } });
+    const noCsrf = await ctx.app.inject({
+      method: 'POST',
+      url: `${ctx.base}/scans/${scanId}/analyze`,
+      headers: { cookie: ctx.web.cookie },
+    });
     expect(noCsrf.statusCode).toBe(403);
-    const missing = await ctx.app.inject({ method: 'POST', url: `${ctx.base}/scans/does-not-exist/analyze`, headers: ctx.web });
+    const missing = await ctx.app.inject({
+      method: 'POST',
+      url: `${ctx.base}/scans/does-not-exist/analyze`,
+      headers: ctx.web,
+    });
     expect(missing.statusCode).toBe(404);
 
-    const failedId = await stored(ctx, { status: 'failed', error: { kind: 'authentication', message: 'denied' }, findings: [], dependencies: [] });
-    const failed = await ctx.app.inject({ method: 'POST', url: `${ctx.base}/scans/${failedId}/analyze`, headers: ctx.web });
+    const failedId = await stored(ctx, {
+      status: 'failed',
+      error: { kind: 'authentication', message: 'denied' },
+      findings: [],
+      dependencies: [],
+    });
+    const failed = await ctx.app.inject({
+      method: 'POST',
+      url: `${ctx.base}/scans/${failedId}/analyze`,
+      headers: ctx.web,
+    });
     expect(failed.statusCode).toBe(409);
     expect(ctx.groqCalls).toHaveLength(0);
   }, 20000);
@@ -314,14 +397,22 @@ describe('AI analysis', () => {
   it('explains provider failures without leaking the key', async () => {
     const rejected = await setup({ groq: 'unauthorized' });
     const id = await stored(rejected);
-    const auth = await rejected.app.inject({ method: 'POST', url: `${rejected.base}/scans/${id}/analyze`, headers: rejected.web });
+    const auth = await rejected.app.inject({
+      method: 'POST',
+      url: `${rejected.base}/scans/${id}/analyze`,
+      headers: rejected.web,
+    });
     expect(auth.statusCode).toBe(502);
     expect(auth.body).toContain('GROQ_API_KEY');
     expect(auth.body).not.toContain(GROQ_KEY);
 
     const limited = await setup({ groq: 'rate_limited' });
     const limitedId = await stored(limited);
-    const slow = await limited.app.inject({ method: 'POST', url: `${limited.base}/scans/${limitedId}/analyze`, headers: limited.web });
+    const slow = await limited.app.inject({
+      method: 'POST',
+      url: `${limited.base}/scans/${limitedId}/analyze`,
+      headers: limited.web,
+    });
     expect(slow.statusCode).toBe(429);
   }, 20000);
 });
@@ -368,7 +459,12 @@ describe('scan sync API', () => {
     });
     expect(uploaded.statusCode).toBe(201);
     const scanId = String(uploaded.json().scan.id);
-    expect(uploaded.json().scan).toMatchObject({ kind: 'graph', source: 'cli', flagCount: 1, errors: 1 });
+    expect(uploaded.json().scan).toMatchObject({
+      kind: 'graph',
+      source: 'cli',
+      flagCount: 1,
+      errors: 1,
+    });
 
     const list = await app.inject({ method: 'GET', url: `${base}/scans`, headers: web });
     expect(list.json().scans).toHaveLength(1);
@@ -391,7 +487,11 @@ describe('scan sync API', () => {
       headers: { cookie: web.cookie },
     });
     expect(noCsrf.statusCode).toBe(403);
-    const deleted = await app.inject({ method: 'DELETE', url: `${base}/scans/${scanId}`, headers: web });
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `${base}/scans/${scanId}`,
+      headers: web,
+    });
     expect(deleted.statusCode).toBe(200);
     const gone = await app.inject({ method: 'GET', url: `${base}/scans/${scanId}`, headers: web });
     expect(gone.statusCode).toBe(404);
@@ -447,7 +547,12 @@ describe('scan sync API', () => {
 
   it('keeps scans private to their project', async () => {
     const { app, store, cli } = await setup();
-    await app.inject({ method: 'POST', url: '/api/v1/cli/scans', headers: cli, payload: { report: report() } });
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/cli/scans',
+      headers: cli,
+      payload: { report: report() },
+    });
 
     const other = await app.inject({
       method: 'POST',
@@ -486,10 +591,19 @@ describe('scan sync API', () => {
     });
     expect(escaped.statusCode).toBe(400);
 
-    const config = await app.inject({ method: 'GET', url: '/api/v1/cli/project-config', headers: cli });
-    expect(config.json().environments).toMatchObject({ production: 'Production', staging: 'Staging' });
+    const config = await app.inject({
+      method: 'GET',
+      url: '/api/v1/cli/project-config',
+      headers: cli,
+    });
+    expect(config.json().environments).toMatchObject({
+      production: 'Production',
+      staging: 'Staging',
+    });
     expect(config.json().flagsmith).toMatchObject({ projectRef: '42' });
-    expect(config.json().codebases).toEqual([expect.objectContaining({ displayName: 'e2e', provider: 'local' })]);
+    expect(config.json().codebases).toEqual([
+      expect.objectContaining({ displayName: 'e2e', provider: 'local' }),
+    ]);
   }, 20000);
 
   it('runs a server-side scan of a local codebase and stores the result', async () => {
@@ -508,7 +622,11 @@ describe('scan sync API', () => {
       payload: { environment: 'production' },
     });
     expect(run.statusCode).toBe(201);
-    expect(run.json().scan).toMatchObject({ source: 'web', environment: 'production', status: 'completed' });
+    expect(run.json().scan).toMatchObject({
+      source: 'web',
+      environment: 'production',
+      status: 'completed',
+    });
     expect(run.json().scan.total).toBeGreaterThan(0);
 
     const read = await app.inject({
@@ -516,7 +634,9 @@ describe('scan sync API', () => {
       url: `${base}/scans/${String(run.json().scan.id)}`,
       headers: web,
     });
-    const names = read.json().report.dependencies.map((d: { flagName: string | null }) => d.flagName);
+    const names = read
+      .json()
+      .report.dependencies.map((d: { flagName: string | null }) => d.flagName);
     expect(names).toContain('present_flag');
     expect(JSON.stringify(read.json())).not.toContain('org-token');
 
@@ -527,5 +647,95 @@ describe('scan sync API', () => {
       payload: { environment: 'nowhere' },
     });
     expect(unmapped.statusCode).toBe(400);
+  }, 30000);
+
+  it('clones a GitHub codebase and scans it with the stored OAuth token', async () => {
+    const calls: CloneOptions[] = [];
+    const { app, store, web, base, projectId, workspaceId } = await setup({
+      cloneRepository: async (input) => {
+        calls.push(input);
+        const root = await mkdtemp(path.join(os.tmpdir(), 'flagdoctor-test-'));
+        await mkdir(path.join(root, 'src'), { recursive: true });
+        await copyFile(
+          path.join(fixtureRoot, 'e2e', 'src', 'app.ts'),
+          path.join(root, 'src', 'app.ts'),
+        );
+        return {
+          root,
+          commit: 'abc123',
+          cleanup: async () => rm(root, { recursive: true, force: true }),
+        };
+      },
+    });
+    const codebaseId = randomToken(16);
+    await store.createCodebase({
+      id: codebaseId,
+      projectId,
+      provider: 'github',
+      externalRepoId: '123',
+      displayName: 'acme/shop',
+      createdAt: new Date().toISOString(),
+      createdBy: randomToken(16),
+    });
+
+    const missingConnection = await app.inject({
+      method: 'POST',
+      url: `${base}/scans/run`,
+      headers: web,
+      payload: { environment: 'production' },
+    });
+    expect(missingConnection.statusCode).toBe(409);
+
+    await store.upsertOAuthConnection({
+      id: randomToken(16),
+      projectId,
+      provider: 'github',
+      providerAccountId: '1',
+      encryptedToken: encryptSecret('oauth-token', '11'.repeat(32)),
+      tokenFingerprint: randomToken(16),
+      scopes: 'repo',
+      createdAt: new Date().toISOString(),
+      revokedAt: null,
+    });
+    const run = await app.inject({
+      method: 'POST',
+      url: `${base}/scans/run`,
+      headers: web,
+      payload: { environment: 'production', codebaseId },
+    });
+    expect(run.statusCode).toBe(201);
+    expect(run.json().scan).toMatchObject({
+      source: 'web',
+      environment: 'production',
+      repository: 'acme/shop',
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      provider: 'github',
+      fullName: 'acme/shop',
+      token: 'oauth-token',
+    });
+
+    const read = await app.inject({
+      method: 'GET',
+      url: `${base}/scans/${String(run.json().scan.id)}`,
+      headers: web,
+    });
+    expect(read.json().report.commit).toBe('abc123');
+    expect(JSON.stringify(read.json())).not.toContain('oauth-token');
+    expect(JSON.stringify(read.json())).not.toContain('org-token');
+
+    const audit = await app.inject({
+      method: 'GET',
+      url: `/api/v1/workspaces/${workspaceId}/projects/${projectId}/audit`,
+      headers: web,
+    });
+    const runEvent = audit
+      .json()
+      .events.find((event: { eventType: string }) => event.eventType === 'scan.run');
+    expect(runEvent).toMatchObject({
+      eventType: 'scan.run',
+      metadata: { provider: 'github', repository: 'acme/shop' },
+    });
   }, 30000);
 });
