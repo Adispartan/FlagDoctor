@@ -1,38 +1,67 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import type { ComparisonState } from '../services/comparisonService.js';
+import { availableEnvironments, compareEnvironments } from '../services/comparisonService.js';
 import {
-  EmptyState,
-  ErrorState,
-  LoadingSkeleton,
-  PageHeader,
-  StatusBadge,
-} from '../components/app/ui.js';
+  CompareFilters,
+  CompareHeader,
+  CompareHealth,
+  ComparisonDrawer,
+  ComparisonSummary,
+  DifferenceBoard,
+  EnvironmentSelector,
+} from '../components/environmentcompare/index.js';
+import {
+  comparisonHealth,
+  enrichRows,
+  environmentInfo,
+  filterRows,
+  latestScanFor,
+  type EnrichedRow,
+} from '../components/environmentcompare/helpers.js';
+import { useReducedMotion } from '../hooks/useReducedMotion.js';
+import { resolveActiveProject } from '../services/activeProject.js';
+import { api, type SummaryDto } from '../services/apiClient.js';
 import { useScans } from '../hooks/useScans.js';
-import {
-  availableEnvironments,
-  compareEnvironments,
-  type ComparisonRow,
-  type ComparisonState,
-} from '../services/comparisonService.js';
-
-const stateLabels: Record<ComparisonState, string> = {
-  same: 'Same finding state',
-  added: 'Present only in first',
-  missing: 'Present only in second',
-  changed: 'Rule/severity changed',
-  archived: 'Archived flag',
-  unavailable: 'Unavailable',
-};
+import '../components/environmentcompare/environmentcompare.css';
 
 export function EnvironmentComparisonPage() {
   const { scans, error, reload } = useScans();
-  const environments = useMemo(() => (scans ? availableEnvironments(scans) : null), [scans]);
+  const reducedMotion = useReducedMotion();
+  const [projectName, setProjectName] = useState<string | null>(null);
+  const [summary, setSummary] = useState<SummaryDto | null>(null);
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
   const [compared, setCompared] = useState<{ first: string; second: string } | null>(null);
-  const [filter, setFilter] = useState<'all' | ComparisonState>('all');
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<ComparisonRow | null>(null);
+  const [state, setState] = useState<ComparisonState | 'all'>('all');
+  const [rule, setRule] = useState('all');
+  const [severity, setSeverity] = useState('all');
+  const [filePath, setFilePath] = useState('');
+  const [selected, setSelected] = useState<EnrichedRow | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    resolveActiveProject()
+      .then(async (project) => {
+        if (!active) return;
+        setProjectName(project?.projectName ?? null);
+        if (!project) return;
+        const loaded = await api.summary(project.workspaceId, project.projectId);
+        if (active) setSummary(loaded);
+      })
+      .catch(() => {
+        if (active) {
+          setProjectName(null);
+          setSummary(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const environments = useMemo(() => (scans ? availableEnvironments(scans) : null), [scans]);
 
   useEffect(() => {
     if (!environments) return;
@@ -40,243 +69,228 @@ export function EnvironmentComparisonPage() {
     setSecond(environments[1] ?? environments[0] ?? '');
   }, [environments]);
 
-  const result = useMemo(() => {
-    if (!compared || !scans) return null;
-    return compareEnvironments(scans, compared.first, compared.second);
-  }, [compared, scans]);
+  const result = useMemo(
+    () => (compared && scans ? compareEnvironments(scans, compared.first, compared.second) : null),
+    [compared, scans],
+  );
 
-  const rows = useMemo(() => {
-    if (!result) return [];
-    const needle = query.trim().toLowerCase();
-    return result.rows.filter((row) => {
-      if (filter !== 'all' && row.state !== filter) return false;
-      return !needle || row.flagName.toLowerCase().includes(needle);
-    });
-  }, [result, filter, query]);
+  const rows = useMemo<EnrichedRow[]>(
+    () =>
+      compared && result && scans
+        ? enrichRows(result.rows, scans, compared.first, compared.second)
+        : [],
+    [compared, result, scans],
+  );
 
+  const rules = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          rows
+            .flatMap((row) => [row.firstRule, row.secondRule])
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ).sort(),
+    [rows],
+  );
+
+  const filtered = useMemo(
+    () => filterRows(rows, { query, state, rule, severity, filePath }),
+    [rows, query, state, rule, severity, filePath],
+  );
+
+  const infos = useMemo(
+    () =>
+      compared
+        ? [
+            environmentInfo(scans ?? [], compared.first),
+            environmentInfo(scans ?? [], compared.second),
+          ]
+        : [],
+    [compared, scans],
+  );
+  const health = useMemo(() => comparisonHealth(rows, infos), [rows, infos]);
+  const firstTarget =
+    summary?.flagsmith?.environments.find((item) => item.alias === compared?.first)
+      ?.flagsmithEnvironment ?? null;
+  const secondTarget =
+    summary?.flagsmith?.environments.find((item) => item.alias === compared?.second)
+      ?.flagsmithEnvironment ?? null;
+
+  const clearFilters = (): void => {
+    setQuery('');
+    setState('all');
+    setRule('all');
+    setSeverity('all');
+    setFilePath('');
+  };
+
+  const runComparison = (): void => {
+    if (!first || !second || first === second) return;
+    setCompared({ first, second });
+    setSelected(null);
+    clearFilters();
+  };
+
+  const swap = (): void => {
+    setFirst(second);
+    setSecond(first);
+    if (compared) {
+      setCompared({ first: second, second: first });
+      setSelected(null);
+    }
+  };
+
+  const className = `ec-page${reducedMotion ? ' ec-no-motion' : ''}`;
   const header = (
-    <PageHeader
-      eyebrow="INTELLIGENCE / ENVIRONMENTS"
-      title="Environment Comparison"
-      description="Compare feature flags and configuration across your Flagsmith environments. Read-only inspection only."
-    />
+    <CompareHeader project={projectName} environmentCount={environments?.length ?? 0} />
   );
 
   if (error) {
     return (
-      <>
+      <div className={className}>
         {header}
-        <ErrorState message={error} onRetry={reload} />
-      </>
+        <section className="ec-notice" role="alert">
+          Scan history could not be loaded: {error}
+          <button type="button" onClick={reload}>
+            Retry
+          </button>
+        </section>
+      </div>
     );
   }
 
   if (environments === null) {
     return (
-      <>
+      <div className={className}>
         {header}
-        <LoadingSkeleton rows={4} />
-      </>
+        <div className="ec-section" role="status" aria-label="Loading comparison">
+          {[0, 1, 2, 3].map((item) => (
+            <div className="ec-skeleton-line" key={item} />
+          ))}
+        </div>
+      </div>
     );
   }
 
   if (environments.length < 2) {
     return (
-      <>
+      <div className={className}>
         {header}
-        <EmptyState
-          title="At least two environments are needed"
-          description="Sync scan reports from two Flagsmith environments (flagdoctor scan --env …) to enable comparison."
-          actions={
+        <section className="ec-section ec-empty">
+          <h2>At least two environments are needed</h2>
+          <p>
+            Comparison needs usable scan reports from two environments. Scan the same project with{' '}
+            <code>--env development</code> and <code>--env production</code> (or another explicit
+            alias), then return here.
+          </p>
+          <div className="ec-empty-actions">
             <Link className="button button-primary" to="/scans/new">
-              Import a report
+              New Scan →
             </Link>
-          }
-        />
-      </>
+            <Link className="button button-ghost" to="/settings">
+              Review environment mappings
+            </Link>
+          </div>
+        </section>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className={className}>
       {header}
-      <section className="app-panel">
-        <div className="panel-head">
-          <h2>Select environments</h2>
-          <span className="panel-meta">From imported reports</span>
-        </div>
-        <div className="compare-selectors">
-          <label>
-            First environment
-            <select value={first} onChange={(event) => setFirst(event.target.value)}>
-              {environments.map((value) => (
-                <option value={value} key={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="compare-arrow" aria-hidden="true">
-            ↔
-          </span>
-          <label>
-            Second environment
-            <select value={second} onChange={(event) => setSecond(event.target.value)}>
-              {environments.map((value) => (
-                <option value={value} key={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={() => {
-              setCompared({ first, second });
-              setSelected(null);
-            }}
-            disabled={!first || !second}
-          >
-            Compare
-          </button>
-        </div>
-      </section>
+      <EnvironmentSelector
+        environments={environments}
+        first={first}
+        second={second}
+        firstInfo={compared ? (infos[0] ?? null) : environmentInfo(scans ?? [], first)}
+        secondInfo={compared ? (infos[1] ?? null) : environmentInfo(scans ?? [], second)}
+        firstTarget={firstTarget}
+        secondTarget={secondTarget}
+        onFirst={setFirst}
+        onSecond={setSecond}
+        onSwap={swap}
+        onCompare={runComparison}
+      />
 
-      {!compared ? (
-        <EmptyState
-          title="Choose two environments"
-          description="Select a pair and run the read-only comparison. Nothing is written to Flagsmith."
-        />
+      {!compared || !result ? (
+        <section className="ec-section ec-empty">
+          <h2>Select two environments to compare</h2>
+          <p>
+            The comparison uses finding-level evidence from stored reports. It is read-only and
+            never changes Flagsmith configuration.
+          </p>
+        </section>
       ) : (
         <>
-          <section className="metric-grid" aria-label="Comparison summary">
-            {(['same', 'added', 'missing', 'changed', 'archived'] as const).map((state) => (
-              <div className="metric-card" key={state}>
-                <p>{stateLabels[state].toUpperCase()}</p>
-                <strong>{result?.summary[state] ?? 0}</strong>
-              </div>
-            ))}
-          </section>
+          <ComparisonSummary
+            result={result}
+            first={compared.first}
+            second={compared.second}
+            firstInfo={infos[0] ?? null}
+            secondInfo={infos[1] ?? null}
+          />
+          <CompareHealth health={health} infos={infos} note={result.note} />
 
-          <div className="result-warning" role="note">
-            {result?.note}
-          </div>
-
-          <section className="app-panel">
-            <div className="filter-bar">
-              <label>
-                Search
-                <input
-                  type="search"
-                  value={query}
-                  placeholder="Flag name"
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </label>
-              <label>
-                Difference
-                <select
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value as 'all' | ComparisonState)}
-                >
-                  <option value="all">All differences</option>
-                  {(Object.keys(stateLabels) as ComparisonState[]).map((value) => (
-                    <option value={value} key={value}>
-                      {stateLabels[value]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {rows.length === 0 ? (
-              <EmptyState
-                title="No flags to compare"
-                description="No finding data matches the selected environments and filters."
+          {rows.length === 0 ? (
+            <section className="ec-section ec-empty">
+              <h2>No differences found by the current rules</h2>
+              <p>
+                Neither environment has finding-level differences for this comparison. This is not
+                proof that the live Flagsmith environments are identical.
+              </p>
+            </section>
+          ) : (
+            <section className="ec-section">
+              <CompareFilters
+                query={query}
+                state={state}
+                rule={rule}
+                severity={severity}
+                filePath={filePath}
+                rules={rules}
+                matchCount={filtered.length}
+                totalCount={rows.length}
+                onQuery={setQuery}
+                onState={setState}
+                onRule={setRule}
+                onSeverity={setSeverity}
+                onFilePath={setFilePath}
+                onClear={clearFilters}
               />
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Feature flag</th>
-                      <th>{compared.first}</th>
-                      <th>{compared.second}</th>
-                      <th>Comparison</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.flagName}>
-                        <td data-label="FLAG">{row.flagName}</td>
-                        <td data-label={compared.first.toUpperCase()}>
-                          {row.first} {row.firstRule ?? ''}
-                        </td>
-                        <td data-label={compared.second.toUpperCase()}>
-                          {row.second} {row.secondRule ?? ''}
-                        </td>
-                        <td data-label="COMPARISON">
-                          <span className={`compare-state compare-${row.state}`}>
-                            {stateLabels[row.state]}
-                          </span>
-                        </td>
-                        <td data-label="">
-                          <button
-                            type="button"
-                            className="table-link"
-                            onClick={() => setSelected(row)}
-                          >
-                            Details
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+              {filtered.length === 0 ? (
+                <section className="ec-empty">
+                  <h2>No results match these filters</h2>
+                  <p>Adjust the search or filters, or clear them to see all comparison results.</p>
+                  <button type="button" className="button button-ghost" onClick={clearFilters}>
+                    Clear all filters
+                  </button>
+                </section>
+              ) : (
+                <DifferenceBoard
+                  rows={filtered}
+                  first={compared.first}
+                  second={compared.second}
+                  onSelect={setSelected}
+                />
+              )}
+            </section>
+          )}
         </>
       )}
 
-      {selected && (
-        <div className="modal-backdrop" onClick={() => setSelected(null)} role="presentation">
-          <aside className="side-drawer" onClick={(event) => event.stopPropagation()}>
-            <div className="panel-head">
-              <h2>{selected.flagName}</h2>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setSelected(null)}
-                aria-label="Close"
-              >
-                ×
-              </button>
-            </div>
-            <div className="detail-line">
-              <span>COMPARISON</span>
-              <strong>{stateLabels[selected.state]}</strong>
-            </div>
-            <div className="detail-line">
-              <span>{compared?.first.toUpperCase()}</span>
-              <strong>
-                {selected.first} · {selected.firstRule ?? 'n/a'} · {selected.firstSeverity ?? 'n/a'}
-              </strong>
-            </div>
-            <div className="detail-line">
-              <span>{compared?.second.toUpperCase()}</span>
-              <strong>
-                {selected.second} · {selected.secondRule ?? 'n/a'} ·{' '}
-                {selected.secondSeverity ?? 'n/a'}
-              </strong>
-            </div>
-            <p className="panel-copy">{result?.note}</p>
-            <StatusBadge status="completed" />
-          </aside>
-        </div>
+      {selected && compared && (
+        <ComparisonDrawer
+          row={selected}
+          first={compared.first}
+          second={compared.second}
+          note={result?.note ?? ''}
+          firstScanId={latestScanFor(scans ?? [], compared.first)?.id ?? null}
+          secondScanId={latestScanFor(scans ?? [], compared.second)?.id ?? null}
+          onClose={() => setSelected(null)}
+        />
       )}
-    </>
+    </div>
   );
 }

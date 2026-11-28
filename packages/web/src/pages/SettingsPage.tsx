@@ -1,170 +1,186 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { CodeBlock, PageHeader } from '../components/app/ui.js';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  AppearancePanel,
+  CliWorkflowPanel,
+  ConfigDiagnosticsPanel,
+  ConfigurationPanel,
+  FlagsmithPanel,
+  IntegrationsPanel,
+  OverviewPanel,
+  SettingsHeader,
+  SettingsNav,
+  type SettingsSectionLink,
+} from '../components/settings/index.js';
+import { useReducedMotion } from '../hooks/useReducedMotion.js';
+import { ApiError, api, type SummaryDto } from '../services/apiClient.js';
 import { resolveActiveProject, type ActiveProject } from '../services/activeProject.js';
-import { api, type SummaryDto } from '../services/apiClient.js';
-import { LINKS, WORKFLOW_COMMANDS } from '../data.js';
 import { useTheme } from '../theme/ThemeProvider.js';
+import '../components/settings/settings.css';
+
+const SECTIONS: readonly SettingsSectionLink[] = [
+  { id: 'overview', label: 'Overview', hint: 'Current configuration' },
+  { id: 'connections', label: 'Project & connections', hint: 'Workspace integrations' },
+  { id: 'flagsmith', label: 'Flagsmith', hint: 'Connection & credentials' },
+  { id: 'configuration', label: 'Configuration', hint: 'YAML and aliases' },
+  { id: 'appearance', label: 'Appearance', hint: 'Theme and motion' },
+  { id: 'cli', label: 'CLI & tools', hint: 'Local workflow' },
+  { id: 'diagnostics', label: 'Diagnostics', hint: 'Readiness check' },
+];
 
 export function SettingsPage() {
-  const { theme } = useTheme();
+  const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
+  const reducedMotion = useReducedMotion();
   const [project, setProject] = useState<ActiveProject | null>(null);
+  const [workspaceName, setWorkspaceName] = useState<string | null>(null);
   const [summary, setSummary] = useState<SummaryDto | null>(null);
-  const [projectError, setProjectError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeSection, setActiveSection] = useState('overview');
+
+  const load = useCallback(async (): Promise<void> => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const active = await resolveActiveProject();
+      setProject(active);
+      if (active) {
+        const [me, loadedSummary] = await Promise.all([
+          api.me(),
+          api.summary(active.workspaceId, active.projectId),
+        ]);
+        setWorkspaceName(
+          me.workspaces.find((workspace) => workspace.id === active.workspaceId)?.name ?? null,
+        );
+        setSummary(loadedSummary);
+      } else {
+        setWorkspaceName(null);
+        setSummary(null);
+      }
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        navigate('/login');
+        return;
+      }
+      setLoadError(caught instanceof Error ? caught.message : 'Could not load settings.');
+    } finally {
+      setLoading(false);
+    }
+  }, [navigate]);
 
   useEffect(() => {
-    resolveActiveProject()
-      .then(async (active) => {
-        setProject(active);
-        if (active) setSummary(await api.summary(active.workspaceId, active.projectId));
-      })
-      .catch((caught: unknown) =>
-        setProjectError(caught instanceof Error ? caught.message : 'Could not load the project.'),
-      );
-  }, []);
+    void load();
+  }, [load]);
 
-  return (
-    <>
-      <PageHeader
-        eyebrow="WORKSPACE / SETTINGS"
-        title="Settings & integrations"
-        description="Configuration for the local CLI scanner. No credentials are stored in the browser."
-      />
+  useEffect(() => {
+    if (loading || loadError || !project) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (visible) setActiveSection(visible.target.id);
+      },
+      { rootMargin: '-80px 0px -60% 0px', threshold: [0.1, 0.4] },
+    );
+    for (const section of SECTIONS) {
+      const element = document.getElementById(section.id);
+      if (element) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, [loading, loadError, project]);
 
-      <div className="settings-grid">
-        <section className="app-panel">
-          <div className="panel-head">
-            <h2>00 / Project connections</h2>
-            <span className="panel-meta">Live from the API</span>
-          </div>
-          {projectError && <p className="field-error">{projectError}</p>}
-          {!project && !projectError && (
-            <p className="panel-copy">
-              No project yet. <Link to="/onboarding/project">Create one</Link> to connect Flagsmith
-              and your codebases.
-            </p>
-          )}
-          {project && summary && (
-            <>
-              <div className="detail-line">
-                <span>PROJECT</span>
-                <strong>{project.projectName}</strong>
-              </div>
-              <div className="detail-line">
-                <span>FLAGSMITH</span>
-                <strong>
-                  {summary.flagsmith
-                    ? `${summary.flagsmith.status} · project ${summary.flagsmith.projectRef}`
-                    : 'not connected'}
-                </strong>
-              </div>
-              <div className="detail-line">
-                <span>ENVIRONMENTS</span>
-                <strong>
-                  {summary.flagsmith?.environments
-                    .map((item) => `${item.alias} → ${item.flagsmithEnvironment}`)
-                    .join(', ') || 'none mapped'}
-                </strong>
-              </div>
-              <div className="detail-line">
-                <span>GIT PROVIDERS</span>
-                <strong>
-                  {summary.oauth.filter((item) => !item.revoked).map((item) => item.provider).join(', ') ||
-                    'none connected'}
-                </strong>
-              </div>
-              <div className="detail-line">
-                <span>CODEBASES</span>
-                <strong>{summary.codebases.length}</strong>
-              </div>
-              <Link className="panel-link" to="/onboarding/project">
-                Edit connections →
-              </Link>
-            </>
-          )}
-        </section>
+  const selectSection = (id: string): void => {
+    setActiveSection(id);
+    document.getElementById(id)?.scrollIntoView({
+      behavior: reducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  };
 
-        <section className="app-panel">
-          <div className="panel-head">
-            <h2>01 / Flagsmith connection</h2>
-            <span className="panel-meta">CLI-managed</span>
-          </div>
-          <p className="panel-copy">
-            The Organisation API token is read by the CLI from <code>FLAGSMITH_TOKEN</code>. It is
-            never written to <code>flagdoctor.yaml</code>, stored in browser storage, logged, or
-            rendered in this interface. There is no browser-side credential flow, so no connection
-            test is claimed here.
-          </p>
-          <CodeBlock
-            code={'# local shell only\nexport FLAGSMITH_TOKEN=<your-organisation-token>'}
-            label="ENVIRONMENT"
-          />
-          <div className="security-note">
-            <strong>Security model</strong>
-            <p>
-              The configuration schema rejects secret-looking keys. Remote Flagsmith access is
-              read-only and handled by the core adapter, not by this page.
-            </p>
-          </div>
-          <a className="panel-link" href={LINKS.smokeTest} target="_blank" rel="noreferrer">
-            Optional real-account smoke test ↗
-          </a>
-        </section>
+  const className = `st-page${reducedMotion ? ' st-no-motion' : ''}`;
+  const header = (
+    <SettingsHeader
+      project={project}
+      workspaceName={workspaceName}
+      summary={summary}
+      theme={theme}
+    />
+  );
 
-        <section className="app-panel">
-          <div className="panel-head">
-            <h2>02 / Configuration fields</h2>
-            <span className="panel-meta">flagdoctor.yaml</span>
-          </div>
-          <p className="panel-copy">
-            Only the fields below are supported by the current parser. Unknown or secret-looking
-            keys are rejected.
-          </p>
-          <CodeBlock
-            code={`version: 1
-repository:
-  root: .
-  include: []
-  exclude: []
-flagsmith:
-  baseUrl: https://api.flagsmith.com/api/v1
-  project: your-project-id-or-name
-  environments:
-    development: Development
-    production: Production`}
-            label="SAFE CONFIG TEMPLATE"
-          />
-          <p className="form-hint">
-            Environment aliases are explicit. A branch name is never assumed to be a Flagsmith
-            environment.
-          </p>
-        </section>
-
-        <section className="app-panel">
-          <div className="panel-head">
-            <h2>03 / Appearance</h2>
-            <span className="panel-meta">Saved locally</span>
-          </div>
-          <p className="panel-copy">
-            Current theme: <strong>{theme.toUpperCase()}</strong>. Dark is the product default. Use
-            the toggle in the application header to switch; your choice persists across routes and
-            refreshes.
-          </p>
-          <p className="form-hint">Reduced-motion preferences are respected across all pages.</p>
-        </section>
-
-        <section className="app-panel">
-          <div className="panel-head">
-            <h2>04 / CLI workflow</h2>
-            <span className="panel-meta">Supported commands</span>
-          </div>
-          <CodeBlock code={WORKFLOW_COMMANDS.join('\n')} />
-          <p className="panel-copy">
-            Run a scan locally, then import the JSON report from{' '}
-            <Link to="/scans/new">New Scan</Link> to inspect findings in the dashboard.
-          </p>
+  if (loadError) {
+    return (
+      <div className={className}>
+        {header}
+        <section className="st-notice" role="alert">
+          Settings could not be loaded: {loadError}
+          <button type="button" onClick={() => void load()}>
+            Retry
+          </button>
         </section>
       </div>
-    </>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className={className}>
+        {header}
+        <div className="st-layout" role="status" aria-label="Loading settings">
+          <div className="st-nav">
+            {SECTIONS.map((section) => (
+              <div className="st-skeleton-line" key={section.id} />
+            ))}
+          </div>
+          <div>
+            {[0, 1, 2, 3].map((item) => (
+              <div className="st-skeleton-line" key={item} />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!project) {
+    return (
+      <div className={className}>
+        {header}
+        <section className="st-section st-empty">
+          <h2>Set up a project first</h2>
+          <p>
+            Project-level settings require an active project. Create one to connect Flagsmith, map
+            environments and register codebases.
+          </p>
+          <Link className="button button-primary" to="/onboarding/project">
+            Project onboarding →
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className={className}>
+      {header}
+      <div className="st-layout">
+        <SettingsNav sections={SECTIONS} active={activeSection} onSelect={selectSection} />
+        <div className="st-content">
+          <OverviewPanel
+            project={project}
+            workspaceName={workspaceName}
+            summary={summary}
+            theme={theme}
+          />
+          <IntegrationsPanel summary={summary} />
+          <FlagsmithPanel summary={summary} />
+          <ConfigurationPanel summary={summary} />
+          <AppearancePanel theme={theme} reducedMotion={reducedMotion} onTheme={setTheme} />
+          <CliWorkflowPanel />
+          <ConfigDiagnosticsPanel project={project} summary={summary} />
+        </div>
+      </div>
+    </div>
   );
 }
