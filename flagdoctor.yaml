@@ -5,6 +5,6 @@ repository:
   exclude: []
 flagsmith:
   baseUrl: https://api.flagsmith.com/api/v1
-  project: "56836"
+  project: '56836'
   environments:
     development: Development

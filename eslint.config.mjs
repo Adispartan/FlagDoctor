@@ -5,6 +5,7 @@ export default tseslint.config(
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
+      '**/site-dist/**',
       '**/coverage/**',
       'package-lock.json',
       'docs/**',

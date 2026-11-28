@@ -86,6 +86,8 @@ For CI or scripted use, `run.bat init --ci` (or a non-TTY session) writes the sa
 
 Individual packages also expose `build` and `typecheck` scripts, for example `npm run build --workspace @flagdoctor/core`. All agents must also follow `AGENTS.md`, which documents the mandatory Git commit and push workflow.
 
+The cinematic homepage lives in `packages/web` (React + Vite). Run `npm run web:dev` for local development or `npm run web:build` to produce the static site in `packages/web/site-dist/` (ignored by Git). The existing `@flagdoctor/web` library entry point and its smoke test are unchanged.
+
 There is nothing to configure before running the checks. Copy `.env.example` to `.env` only if you need to supply future local credentials; never commit `.env` or put real tokens in source files.
 
 ## Workspace layout

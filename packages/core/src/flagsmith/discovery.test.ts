@@ -74,9 +74,7 @@ describe('FlagsmithDiscovery', () => {
     const seven = await discovery.listEnvironments(7);
     expect(seven.map((environment) => environment.name)).toEqual(['Development', 'Production']);
     expect(seven[1]).toMatchObject({ id: 2, apiKey: 'prod-key', project: 7 });
-    expect(urls).toContain(
-      'https://api.flagsmith.com/api/v1/environments/?project=7',
-    );
+    expect(urls).toContain('https://api.flagsmith.com/api/v1/environments/?project=7');
 
     const eight = await discovery.listEnvironments(8);
     expect(eight).toEqual([{ id: 3, name: 'Other', apiKey: 'other-key', project: 8 }]);
