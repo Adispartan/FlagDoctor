@@ -65,8 +65,11 @@ export class FlagsmithAdapter {
       throw new FlagsmithAdapterError('not_found', 'Flagsmith project was not found');
     }
 
-    const environments = await this.client.getAllPages('/environments/', {}, (raw) =>
-      environmentDtoSchema.parse(raw),
+    // /environments/ requires the project filter for Organisation API tokens.
+    const environments = await this.client.getAllPages(
+      '/environments/',
+      { project: project.id },
+      (raw) => environmentDtoSchema.parse(raw),
     );
     const environment = environments.find(
       (candidate) =>
