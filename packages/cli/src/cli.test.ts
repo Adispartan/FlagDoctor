@@ -8,6 +8,8 @@ import { runCli } from './index.js';
 
 const fixtureRoot = fileURLToPath(new URL('../test/fixtures/e2e/', import.meta.url));
 const TOKEN = 'unit-test-token';
+/** Keeps tests away from any real ~/.flagdoctor login, so they never sync to a live API. */
+const NO_CREDENTIALS = path.join(tmpdir(), 'flagdoctor-test-no-credentials');
 
 interface Capture {
   readonly stdout: (text: string) => void;
@@ -133,7 +135,7 @@ function baseDeps(captureOutput: Capture, fetchImpl: FetchLike) {
     stdout: captureOutput.stdout,
     stderr: captureOutput.stderr,
     cwd: fixtureRoot,
-    env: { FLAGSMITH_TOKEN: TOKEN },
+    env: { FLAGSMITH_TOKEN: TOKEN, FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
     fetchImpl,
     plain: true,
   };
@@ -314,6 +316,59 @@ describe('flagdoctor analyze', () => {
     expect(output.err()).toContain('GROQ_API_KEY');
   });
 
+  it('finds GROQ_API_KEY in the workspace .env file', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'flagdoctor-groq-dotenv-'));
+    try {
+      await writeFile(
+        path.join(dir, 'flagdoctor.yaml'),
+        [
+          'version: 1',
+          'repository:',
+          `  root: ${JSON.stringify(fixtureRoot)}`,
+          'flagsmith:',
+          '  baseUrl: https://api.flagsmith.com/api/v1',
+          '  project: 42',
+          '  environments:',
+          '    production: Production',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await writeFile(path.join(dir, '.env'), 'GROQ_API_KEY=key-from-dotenv\n', 'utf8');
+
+      const output = capture();
+      const { fetchImpl: flagsmithFetch } = makeFetch({ clean: true });
+      let groqAuthorization: string | null = null;
+      const fetchImpl: FetchLike = async (input, init) => {
+        if (String(input).includes('api.groq.com')) {
+          groqAuthorization =
+            (init?.headers as Record<string, string> | undefined)?.Authorization ?? null;
+          return new Response(
+            JSON.stringify({
+              choices: [{ message: { content: JSON.stringify({ summary: 'ok', findings: [] }) } }],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return flagsmithFetch(input, init);
+      };
+      const code = await runCli(['analyze', '--env', 'production', '--format', 'json'], {
+        stdout: output.stdout,
+        stderr: output.stderr,
+        cwd: dir,
+        env: { FLAGSMITH_TOKEN: TOKEN, FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
+        fetchImpl,
+        plain: true,
+      });
+
+      expect(code).toBe(0);
+      expect(groqAuthorization).toBe('Bearer key-from-dotenv');
+      expect(output.out()).not.toContain('key-from-dotenv');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('merges Groq findings into the report, using the configured API key as a bearer token', async () => {
     const output = capture();
     const { fetchImpl: flagsmithFetch } = makeFetch({ clean: true });
@@ -352,13 +407,14 @@ describe('flagdoctor analyze', () => {
 
     const code = await runCli(['analyze', '--env', 'production', '--format', 'json'], {
       ...baseDeps(output, fetchImpl),
-      env: { FLAGSMITH_TOKEN: TOKEN, GROQ_API_KEY: GROQ_KEY },
+      env: { FLAGSMITH_TOKEN: TOKEN, GROQ_API_KEY: GROQ_KEY, FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
     });
 
     expect(code).toBe(0);
     expect(groqAuthorization).toBe(`Bearer ${GROQ_KEY}`);
     const report = scanReportSchema.parse(JSON.parse(output.out()));
     expect(report.findings.some((finding) => finding.ruleId === 'FDLLM')).toBe(true);
+    expect(report.analysis).toMatchObject({ provider: 'groq', model: expect.stringMatching(/^qwen\//) });
     expect(output.out()).not.toContain(GROQ_KEY);
   });
 
@@ -379,7 +435,7 @@ describe('flagdoctor analyze', () => {
 
     const code = await runCli(['analyze', '--env', 'production'], {
       ...baseDeps(output, fetchImpl),
-      env: { FLAGSMITH_TOKEN: TOKEN, GROQ_API_KEY: GROQ_KEY },
+      env: { FLAGSMITH_TOKEN: TOKEN, GROQ_API_KEY: GROQ_KEY, FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
     });
 
     expect(code).toBe(2);
@@ -396,7 +452,7 @@ describe('flagdoctor init', () => {
         stdout: output.stdout,
         stderr: output.stderr,
         cwd: dir,
-        env: { FLAGSMITH_TOKEN: TOKEN },
+        env: { FLAGSMITH_TOKEN: TOKEN, FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
       });
       expect(code).toBe(0);
       const text = await readFile(path.join(dir, 'flagdoctor.yaml'), 'utf8');
@@ -411,7 +467,7 @@ describe('flagdoctor init', () => {
           stdout: overwrite.stdout,
           stderr: overwrite.stderr,
           cwd: dir,
-          env: { FLAGSMITH_TOKEN: TOKEN },
+          env: { FLAGSMITH_TOKEN: TOKEN, FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
         }),
       ).toBe(2);
       expect(overwrite.err()).toContain('already exists');
@@ -428,7 +484,7 @@ describe('flagdoctor init', () => {
         stdout: output.stdout,
         stderr: output.stderr,
         cwd: dir,
-        env: {},
+        env: { FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
       });
       expect(code).toBe(0);
       expect(await readFile(path.join(dir, 'flagdoctor.yaml'), 'utf8')).toContain('environments:');
@@ -465,7 +521,7 @@ describe('flagdoctor scan with a local .env file', () => {
         stdout: output.stdout,
         stderr: output.stderr,
         cwd: dir,
-        env: {},
+        env: { FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
         fetchImpl,
         plain: true,
       });
@@ -495,7 +551,7 @@ describe('flagdoctor configuration errors', () => {
     expect(
       await runCli(['scan', '--env', 'production'], {
         ...baseDeps(missingToken, fetchImpl),
-        env: {},
+        env: { FLAGDOCTOR_CONFIG_DIR: NO_CREDENTIALS },
       }),
     ).toBe(2);
     expect(missingToken.err()).toContain('FLAGSMITH_TOKEN');

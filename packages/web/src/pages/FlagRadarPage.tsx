@@ -1,77 +1,137 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { EmptyState, LoadingSkeleton, PageHeader, SeverityBadge } from '../components/app/ui.js';
-import { listScans } from '../services/scanService.js';
+import { Link } from 'react-router-dom';
+import type { Finding, FlagDependency } from '@flagdoctor/shared-types';
+import { AiAnalysisPanel } from '../components/app/AiAnalysisPanel.js';
+import { DependencyCard, STATUS_LABEL } from '../components/app/DependencyCards.js';
 import {
-  buildRadarGraph,
-  filterGraph,
-  type RadarGraph,
+  CodeBlock,
+  CopyButton,
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  PageHeader,
+  SeverityBadge,
+} from '../components/app/ui.js';
+import { useScans } from '../hooks/useScans.js';
+import { filterDependencies } from '../services/dependencyService.js';
+import {
+  buildDependencyRadar,
+  neighbours,
+  type RadarEdge,
   type RadarNode,
-  type RadarState,
-} from '../services/radarService.js';
+} from '../services/dependencyRadar.js';
 
-const columns: Record<RadarNode['type'], number> = {
-  repository: 120,
-  file: 360,
-  flag: 620,
-  environment: 880,
+const NODE_WIDTH = 200;
+const NODE_HEIGHT = 40;
+
+const KIND_LABEL: Record<RadarNode['kind'], string> = {
+  caller: 'Caller',
+  function: 'Function that checks the flag',
+  flag: 'Flag',
+  flow: 'Used in the gated flow',
+  callee: 'Called by the check',
+  related: 'Related code (inferred from the name)',
 };
 
-function positions(nodes: RadarNode[]): Map<string, { x: number; y: number }> {
-  const map = new Map<string, { x: number; y: number }>();
-  const byType: Record<RadarNode['type'], RadarNode[]> = {
-    repository: [],
-    file: [],
-    flag: [],
-    environment: [],
-  };
-  for (const node of nodes) byType[node.type].push(node);
-  for (const [type, group] of Object.entries(byType) as Array<[RadarNode['type'], RadarNode[]]>) {
-    const spacing = Math.max(46, Math.min(110, 540 / Math.max(1, group.length)));
-    group.forEach((node, index) => {
-      map.set(node.id, {
-        x: columns[type],
-        y: 40 + index * spacing + (group.length === 1 ? 240 : 0),
-      });
-    });
-  }
-  return map;
+function truncate(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+function edgePath(edge: RadarEdge, nodes: Map<string, RadarNode>): string | null {
+  const from = nodes.get(edge.source);
+  const to = nodes.get(edge.target);
+  if (!from || !to) return null;
+  if (to.x > from.x) {
+    const x1 = from.x + NODE_WIDTH;
+    const y1 = from.y + NODE_HEIGHT / 2;
+    const x2 = to.x;
+    const y2 = to.y + NODE_HEIGHT / 2;
+    const bend = (x2 - x1) / 2;
+    return `M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
+  }
+  // Same column (flow nodes reached through each other): connect bottom to top.
+  const x = from.x + NODE_WIDTH / 2;
+  const y1 = from.y + NODE_HEIGHT;
+  const y2 = to.y;
+  return `M${x} ${y1} C${x} ${y1 + 20} ${to.x + NODE_WIDTH / 2} ${y2 - 20} ${to.x + NODE_WIDTH / 2} ${y2}`;
+}
+
+function nodeClass(node: RadarNode, dimmed: boolean, selected: boolean): string {
+  const tone =
+    node.kind === 'flag' ? `rg-status-${node.status}` : `rg-layer-${node.layer ?? 'other'}`;
+  return `rg-node rg-${node.kind} ${tone} ${dimmed ? 'rg-dim' : ''} ${selected ? 'rg-selected' : ''}`;
+}
+
+function aiFindingsFor(findings: readonly Finding[], flagName: string | null): Finding[] {
+  return flagName === null
+    ? []
+    : findings.filter((finding) => finding.origin === 'llm' && finding.flagName === flagName);
+}
+
+const LAYERS = ['controller', 'service', 'repository', 'model', 'component', 'other'] as const;
+
 export function FlagRadarPage() {
-  const [searchParams] = useSearchParams();
-  const [graph, setGraph] = useState<RadarGraph | null>(null);
-  const [query, setQuery] = useState(searchParams.get('repo') ?? '');
-  const [stateFilter, setStateFilter] = useState<'all' | RadarState>('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | RadarNode['type']>('all');
+  const { scans, error, reload } = useScans();
+  const [scanId, setScanId] = useState<string | null>(null);
+  const [view, setView] = useState<'graph' | 'list'>('graph');
+  const [focus, setFocus] = useState('');
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState<'all' | FlagDependency['status']>('all');
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [showRaw, setShowRaw] = useState(false);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
+  // Default to the newest scan that actually carries dependency data.
   useEffect(() => {
-    setGraph(buildRadarGraph(listScans()));
-  }, []);
+    if (!scans) return;
+    setScanId(
+      (current) =>
+        current ??
+        scans.find((scan) => scan.report.dependencies.length > 0)?.id ??
+        scans[0]?.id ??
+        null,
+    );
+  }, [scans]);
 
-  const filtered = useMemo(
-    () => (graph ? filterGraph(graph, { query, state: stateFilter, type: typeFilter }) : null),
-    [graph, query, stateFilter, typeFilter],
+  const scan = scans?.find((candidate) => candidate.id === scanId) ?? null;
+  const dependencies = useMemo(
+    () => (scan ? filterDependencies(scan.report.dependencies, { query, status }) : []),
+    [scan, query, status],
   );
-  const layout = useMemo(() => (filtered ? positions(filtered.nodes) : new Map()), [filtered]);
+  const effectiveFocus = dependencies.some((dependency) => dependency.flagKey === focus)
+    ? focus
+    : '';
+  const layout = useMemo(
+    () => buildDependencyRadar(dependencies, { focus: effectiveFocus || null }),
+    [dependencies, effectiveFocus],
+  );
+  const nodesById = useMemo(() => new Map(layout.nodes.map((node) => [node.id, node])), [layout]);
 
   const focusId = hovered ?? selected;
-  const relatedNodes = useMemo(() => {
-    if (!filtered || !focusId) return new Set<string>();
-    const ids = new Set<string>([focusId]);
-    for (const edge of filtered.edges) {
-      if (edge.source === focusId) ids.add(edge.target);
-      if (edge.target === focusId) ids.add(edge.source);
-    }
-    return ids;
-  }, [filtered, focusId]);
+  const related = useMemo(() => (focusId ? neighbours(layout, focusId) : null), [layout, focusId]);
+  const selectedNode = selected ? (nodesById.get(selected) ?? null) : null;
+  const selectedFlag =
+    selectedNode?.kind === 'flag'
+      ? (dependencies.find((dependency) => dependency.flagKey === selectedNode.flagKey) ?? null)
+      : null;
 
-  const selectedNode = filtered?.nodes.find((node) => node.id === selected) ?? null;
+  const resetView = (): void => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+  const chooseFocus = (value: string): void => {
+    setFocus(value);
+    setSelected(null);
+    resetView();
+  };
+  const onNodeActivate = (node: RadarNode): void => {
+    setSelected(node.id);
+    // In the overview, clicking a flag opens its full chain.
+    if (node.kind === 'flag' && !effectiveFocus && node.flagKey) chooseFocus(node.flagKey);
+  };
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>): void => {
     drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
@@ -84,39 +144,43 @@ export function FlagRadarPage() {
       y: drag.current.py + event.clientY - drag.current.y,
     });
   };
-  const onPointerUp = (): void => {
-    drag.current = null;
-  };
 
-  const resetView = (): void => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  };
+  const header = (
+    <PageHeader
+      eyebrow="INTELLIGENCE / FLAGRADAR"
+      title="FlagRadar"
+      description="Where each flag is checked, who calls that code, and what the gated flow touches — from the CLI's static analysis."
+      actions={
+        <Link className="button button-ghost" to="/scans">
+          Scan history
+        </Link>
+      }
+    />
+  );
 
-  if (graph === null) {
+  if (error) {
     return (
       <>
-        <PageHeader
-          eyebrow="INTELLIGENCE / FLAGRADAR"
-          title="FlagRadar"
-          description="Explore the relationships between your code and feature-flag environments."
-        />
+        {header}
+        <ErrorState message={error} onRetry={reload} />
+      </>
+    );
+  }
+  if (scans === null) {
+    return (
+      <>
+        {header}
         <LoadingSkeleton rows={5} />
       </>
     );
   }
-
-  if (graph.nodes.length === 0) {
+  if (scans.length === 0) {
     return (
       <>
-        <PageHeader
-          eyebrow="INTELLIGENCE / FLAGRADAR"
-          title="FlagRadar"
-          description="Explore the relationships between your code and feature-flag environments."
-        />
+        {header}
         <EmptyState
           title="No network to explore yet."
-          description="Run a scan and import its JSON report to discover feature-flag relationships across your codebase."
+          description="Run flagdoctor graph (after flagdoctor login) or start a scan from this app to see how flags connect to your code."
           actions={
             <Link className="button button-primary" to="/scans/new">
               Start a Scan
@@ -127,252 +191,336 @@ export function FlagRadarPage() {
     );
   }
 
+  const scanPicker = (
+    <label>
+      Scan
+      <select
+        value={scanId ?? ''}
+        onChange={(event) => {
+          setScanId(event.target.value);
+          chooseFocus('');
+        }}
+      >
+        {scans.map((candidate) => (
+          <option value={candidate.id} key={candidate.id}>
+            {candidate.report.environment} · {new Date(candidate.importedAt).toLocaleString()}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  if (!scan || scan.report.dependencies.length === 0) {
+    return (
+      <>
+        {header}
+        <section className="app-panel radar-controls">{scanPicker}</section>
+        <EmptyState
+          title="No dependency data in this scan"
+          description="This report has no flag references, or was produced by an older FlagDoctor CLI. Re-run flagdoctor scan or graph with the current CLI."
+        />
+      </>
+    );
+  }
+
+  const allDependencies = scan.report.dependencies;
+
   return (
     <>
-      <PageHeader
-        eyebrow="INTELLIGENCE / FLAGRADAR"
-        title="FlagRadar"
-        description="Explore the relationships between your code and feature-flag environments."
-        actions={
-          <Link className="button button-ghost" to="/scans">
-            Scan history
-          </Link>
-        }
-      />
+      {header}
 
       <section className="app-panel radar-controls">
         <div className="filter-bar">
+          {scanPicker}
           <label>
             Search
             <input
               type="search"
               value={query}
-              placeholder="Flag, file, repository"
+              placeholder="Flag, file, class, function"
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
           <label>
-            State
+            Status
             <select
-              value={stateFilter}
-              onChange={(event) => setStateFilter(event.target.value as 'all' | RadarState)}
+              value={status}
+              onChange={(event) =>
+                setStatus(event.target.value as 'all' | FlagDependency['status'])
+              }
             >
-              <option value="all">All states</option>
-              {['matched', 'missing', 'archived', 'warning', 'dynamic', 'provisional'].map(
-                (value) => (
-                  <option value={value} key={value}>
-                    {value}
-                  </option>
-                ),
-              )}
+              <option value="all">All statuses</option>
+              {(['matched', 'missing', 'archived', 'dynamic', 'unknown'] as const).map((value) => (
+                <option value={value} key={value}>
+                  {STATUS_LABEL[value]}
+                </option>
+              ))}
             </select>
           </label>
           <label>
-            Node type
-            <select
-              value={typeFilter}
-              onChange={(event) => setTypeFilter(event.target.value as 'all' | RadarNode['type'])}
-            >
-              <option value="all">All nodes</option>
-              {['repository', 'file', 'flag', 'environment'].map((value) => (
-                <option value={value} key={value}>
-                  {value}
+            Focus flag
+            <select value={effectiveFocus} onChange={(event) => chooseFocus(event.target.value)}>
+              <option value="">All flags (overview)</option>
+              {dependencies.map((dependency) => (
+                <option value={dependency.flagKey} key={dependency.flagKey}>
+                  {dependency.flagName ?? 'unresolved reference'}
                 </option>
               ))}
             </select>
           </label>
         </div>
-        <p className="filter-count">
-          {filtered?.nodes.length ?? 0} nodes · {filtered?.edges.length ?? 0} relationships
-        </p>
+        <div className="radar-tabs" role="tablist" aria-label="View">
+          {(['graph', 'list'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={view === value}
+              className={`button ${view === value ? 'button-primary' : 'button-ghost'}`}
+              onClick={() => setView(value)}
+            >
+              {value === 'graph' ? 'Graph' : 'List'}
+            </button>
+          ))}
+          <p className="filter-count">
+            {dependencies.length} of {allDependencies.length} flags · {layout.nodes.length} nodes ·{' '}
+            {layout.edges.length} links
+          </p>
+        </div>
       </section>
 
-      <section className="app-panel radar-workspace">
-        <div className="radar-toolbar">
-          <span>GRAPH VIEW · ILLUSTRATIVE LAYOUT FROM REAL REPORT DATA</span>
-          <div>
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() => setZoom((value) => Math.min(2, value + 0.15))}
-              aria-label="Zoom in"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() => setZoom((value) => Math.max(0.5, value - 0.15))}
-              aria-label="Zoom out"
-            >
-              −
-            </button>
-            <button type="button" className="button button-ghost" onClick={resetView}>
-              Reset / Fit
-            </button>
+      {dependencies.length === 0 ? (
+        <EmptyState
+          title="No matching flags"
+          description="Try a different search or clear the status filter."
+        />
+      ) : view === 'list' ? (
+        <section className="app-panel">
+          <div className="dep-list">
+            {dependencies.map((dependency) => (
+              <DependencyCard
+                dependency={dependency}
+                key={dependency.flagKey}
+                open={dependency.flagKey === effectiveFocus}
+              />
+            ))}
           </div>
-        </div>
-
-        <svg
-          className="radar-canvas"
-          viewBox="0 0 1000 600"
-          role="img"
-          aria-label="Feature flag relationship network"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerLeave={() => setHovered(null)}
-        >
-          <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
-            {filtered?.edges.map((edge) => {
-              const from = layout.get(edge.source);
-              const to = layout.get(edge.target);
-              if (!from || !to) return null;
-              const active = !focusId || edge.source === focusId || edge.target === focusId;
-              return (
-                <line
-                  key={edge.id}
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                  className={`radar-edge radar-edge-${edge.state} ${active ? '' : 'radar-dim'}`}
-                />
-              );
-            })}
-            {filtered?.nodes.map((node) => {
-              const point = layout.get(node.id);
-              if (!point) return null;
-              const dimmed = focusId && !relatedNodes.has(node.id);
-              return (
-                <g
-                  key={node.id}
-                  className={`radar-node radar-node-${node.state} ${dimmed ? 'radar-dim' : ''} ${selected === node.id ? 'radar-selected' : ''}`}
-                  transform={`translate(${point.x} ${point.y})`}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`${node.type}: ${node.label}, ${node.state}`}
-                  onMouseEnter={() => setHovered(node.id)}
-                  onMouseLeave={() => setHovered(null)}
-                  onFocus={() => setHovered(node.id)}
-                  onBlur={() => setHovered(null)}
-                  onClick={() => setSelected(node.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setSelected(node.id);
-                    }
-                  }}
-                >
-                  {node.type === 'repository' || node.type === 'environment' ? (
-                    <rect x="-70" y="-14" width="140" height="28" rx="5" />
-                  ) : (
-                    <circle r="9" />
-                  )}
-                  <text
-                    x={node.type === 'flag' || node.type === 'file' ? 16 : 0}
-                    y="4"
-                    textAnchor={node.type === 'flag' || node.type === 'file' ? 'start' : 'middle'}
+        </section>
+      ) : (
+        <>
+          <section className="app-panel radar-workspace">
+            <div className="radar-toolbar">
+              <span>
+                {effectiveFocus
+                  ? 'FULL CHAIN FOR ONE FLAG'
+                  : 'OVERVIEW · CLICK A FLAG FOR ITS FULL CHAIN'}
+              </span>
+              <div>
+                {effectiveFocus && (
+                  <button
+                    type="button"
+                    className="button button-ghost"
+                    onClick={() => chooseFocus('')}
                   >
-                    {node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label}
-                  </text>
-                </g>
-              );
-            })}
-          </g>
-        </svg>
+                    ← All flags
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => setZoom((value) => Math.min(2, value + 0.15))}
+                  aria-label="Zoom in"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => setZoom((value) => Math.max(0.4, value - 0.15))}
+                  aria-label="Zoom out"
+                >
+                  −
+                </button>
+                <button type="button" className="button button-ghost" onClick={resetView}>
+                  Reset / Fit
+                </button>
+              </div>
+            </div>
 
-        <div className="radar-legend">
-          <span>
-            <i className="radar-matched" /> Matched
-          </span>
-          <span>
-            <i className="radar-missing" /> FD001 missing
-          </span>
-          <span>
-            <i className="radar-archived" /> FD002 archived
-          </span>
-          <span>
-            <i className="radar-warning" /> FD004 type
-          </span>
-          <span>
-            <i className="radar-dynamic" /> FD006 dynamic
-          </span>
-          <span>
-            <i className="radar-provisional" /> Provisional
-          </span>
-        </div>
-      </section>
+            <svg
+              className="radar-canvas"
+              viewBox={`0 0 ${Math.max(layout.width, 640)} ${Math.max(layout.height, 300)}`}
+              role="img"
+              aria-label="Flag dependency graph"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={() => {
+                drag.current = null;
+              }}
+              onPointerLeave={() => setHovered(null)}
+            >
+              <defs>
+                <marker
+                  id="rg-arrow"
+                  viewBox="0 0 8 8"
+                  refX="7"
+                  refY="4"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0 L8 4 L0 8 z" className="rg-arrow" />
+                </marker>
+              </defs>
+              <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
+                {layout.edges.map((edge) => {
+                  const path = edgePath(edge, nodesById);
+                  if (!path) return null;
+                  const dim =
+                    related !== null && !(related.has(edge.source) && related.has(edge.target));
+                  return (
+                    <path
+                      key={edge.id}
+                      d={path}
+                      className={`rg-edge ${edge.inferred ? 'rg-edge-inferred' : ''} ${dim ? 'rg-dim' : ''}`}
+                      markerEnd={edge.inferred ? undefined : 'url(#rg-arrow)'}
+                    />
+                  );
+                })}
+                {layout.nodes.map((node) => (
+                  <g
+                    key={node.id}
+                    className={nodeClass(
+                      node,
+                      related !== null && !related.has(node.id),
+                      selected === node.id,
+                    )}
+                    transform={`translate(${node.x} ${node.y})`}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`${KIND_LABEL[node.kind]}: ${node.label}`}
+                    onMouseEnter={() => setHovered(node.id)}
+                    onMouseLeave={() => setHovered(null)}
+                    onFocus={() => setHovered(node.id)}
+                    onBlur={() => setHovered(null)}
+                    onClick={() => onNodeActivate(node)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onNodeActivate(node);
+                      }
+                    }}
+                  >
+                    <rect
+                      width={NODE_WIDTH}
+                      height={NODE_HEIGHT}
+                      rx={node.kind === 'flag' ? 20 : 6}
+                    />
+                    <text x={12} y={17}>
+                      {truncate(node.label, 26)}
+                    </text>
+                    <text x={12} y={31} className="rg-sub">
+                      {truncate(node.layer ? `${node.layer} · ${node.sublabel}` : node.sublabel, 32)}
+                    </text>
+                  </g>
+                ))}
+              </g>
+            </svg>
 
-      <section className="app-panel">
-        <div className="panel-head">
-          <h2>Selected node</h2>
-          <button
-            type="button"
-            className="button button-ghost"
-            onClick={() => setSelected(null)}
-            disabled={!selected}
-          >
-            Clear selection
-          </button>
-        </div>
-        {selectedNode ? (
-          <div className="radar-detail">
-            <p className="panel-meta">
-              {selectedNode.type.toUpperCase()} · {selectedNode.state.toUpperCase()}
-            </p>
-            <h3>{selectedNode.label}</h3>
-            <p>{selectedNode.detail}</p>
-            <SeverityBadge
-              severity={
-                selectedNode.state === 'warning'
-                  ? 'warning'
-                  : selectedNode.state === 'dynamic'
-                    ? 'info'
-                    : 'error'
-              }
-            />
-            <Link className="panel-link" to={`/scans/${selectedNode.scanId}`}>
-              Open source scan →
-            </Link>
-          </div>
-        ) : (
-          <EmptyState
-            title="Select a node"
-            description="Hover to highlight relationships; click a node to inspect its metadata."
-          />
-        )}
-      </section>
-
-      <section className="app-panel">
-        <div className="panel-head">
-          <h2>Accessible node list</h2>
-          <span className="panel-meta">Same data as the graph</span>
-        </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Type</th>
-                <th>Label</th>
-                <th>State</th>
-                <th>Scan</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered?.nodes.map((node) => (
-                <tr key={node.id}>
-                  <td data-label="TYPE">{node.type}</td>
-                  <td data-label="LABEL">{node.label}</td>
-                  <td data-label="STATE">{node.state}</td>
-                  <td data-label="SCAN">
-                    <Link to={`/scans/${node.scanId}`}>Open</Link>
-                  </td>
-                </tr>
+            <div className="radar-legend">
+              {LAYERS.map((layer) => (
+                <span key={layer}>
+                  <i className={`rg-key rg-layer-${layer}`} /> {layer}
+                </span>
               ))}
-            </tbody>
-          </table>
+              <span>
+                <i className="rg-key rg-status-matched" /> flag matched
+              </span>
+              <span>
+                <i className="rg-key rg-status-missing" /> flag missing / archived
+              </span>
+              <span>
+                <i className="rg-key rg-dashed" /> inferred from the name
+              </span>
+            </div>
+          </section>
+
+          <section className="app-panel">
+            <div className="panel-head">
+              <h2>Selected node</h2>
+              <button
+                type="button"
+                className="button button-ghost"
+                onClick={() => setSelected(null)}
+                disabled={!selected}
+              >
+                Clear selection
+              </button>
+            </div>
+            {selectedNode ? (
+              <div className="radar-detail">
+                <p className="panel-meta">
+                  {KIND_LABEL[selectedNode.kind].toUpperCase()}
+                  {selectedNode.layer ? ` · ${selectedNode.layer.toUpperCase()}` : ''}
+                  {selectedNode.status ? ` · ${selectedNode.status.toUpperCase()}` : ''}
+                </p>
+                <h3>{selectedNode.label}</h3>
+                {selectedNode.filePath && <p>{selectedNode.filePath}</p>}
+                {selectedNode.kind === 'related' && (
+                  <p>
+                    Inferred from naming only ({selectedNode.sublabel}). It is not evidence that
+                    this code calls the flag.
+                  </p>
+                )}
+                {selectedFlag && aiFindingsFor(scan.report.findings, selectedFlag.flagName).length > 0 && (
+                  <ul className="ai-findings">
+                    {aiFindingsFor(scan.report.findings, selectedFlag.flagName).map((finding) => (
+                      <li key={finding.id} className="ai-finding">
+                        <SeverityBadge severity={finding.severity} /> AI: {finding.message}
+                        {finding.suggestion && <p className="ai-suggestion">→ {finding.suggestion}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {selectedFlag && (
+                  <p>
+                    Checked in {selectedFlag.sites.length} place
+                    {selectedFlag.sites.length === 1 ? '' : 's'} across {selectedFlag.files.length}{' '}
+                    file{selectedFlag.files.length === 1 ? '' : 's'}. Open the List view for every
+                    call site.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <EmptyState
+                title="Select a node"
+                description="Hover to highlight a chain; click a node to inspect it. Click a flag in the overview to see its full chain."
+              />
+            )}
+          </section>
+        </>
+      )}
+
+      <AiAnalysisPanel scan={scan} />
+
+      <section className="app-panel">
+        <div className="panel-head">
+          <h2>Compiled dependency data</h2>
+          <span className="panel-meta">What the AI analysis receives, plus findings</span>
         </div>
+        <button
+          type="button"
+          className="button button-ghost"
+          onClick={() => setShowRaw((value) => !value)}
+        >
+          {showRaw ? 'Hide' : 'Show'} compiled dependency JSON
+        </button>
+        {showRaw && (
+          <>
+            <CodeBlock label="dependencies[]" code={JSON.stringify(allDependencies, null, 2)} />
+            <CopyButton value={JSON.stringify(allDependencies, null, 2)} label="COPY JSON" />
+          </>
+        )}
       </section>
     </>
   );

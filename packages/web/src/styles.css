@@ -3744,6 +3744,65 @@ body,
   color: var(--info-text);
 }
 
+.app-project-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.app-project-switcher select,
+.app-project-create input {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.app-project-switcher select {
+  max-width: 200px;
+}
+
+.app-project-create {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-project-create input {
+  width: 130px;
+}
+
+.app-project-create button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-hover);
+  color: var(--accent-text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.app-project-create button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.app-project-error {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--danger-text);
+  font-size: 11px;
+}
+
 .app-menu-button {
   display: none;
   width: 36px;
@@ -4489,6 +4548,12 @@ body,
   }
   .app-header {
     padding: 0 20px;
+  }
+  .app-project-switcher select {
+    max-width: 130px;
+  }
+  .app-project-create input {
+    width: 88px;
   }
   .app-content {
     padding: 24px 20px 64px;
@@ -5616,4 +5681,147 @@ body,
   .side-drawer {
     width: 100%;
   }
+}
+
+/* ----------------------- FlagRadar dependency graph --------------------- */
+
+.radar-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.radar-tabs .filter-count {
+  margin: 0 0 0 auto;
+}
+
+.rg-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.rg-node rect {
+  fill: var(--surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.rg-node text {
+  fill: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.rg-node text.rg-sub {
+  fill: var(--text-muted);
+  font-size: 9px;
+}
+
+.rg-node.rg-layer-controller rect { stroke: var(--info); }
+.rg-node.rg-layer-service rect { stroke: var(--success); }
+.rg-node.rg-layer-repository rect { stroke: #b48cff; }
+.rg-node.rg-layer-model rect { stroke: var(--warning); }
+.rg-node.rg-layer-component rect { stroke: #6ea8ff; }
+.rg-node.rg-layer-other rect { stroke: var(--border-strong); }
+
+.rg-node.rg-function rect {
+  fill: color-mix(in srgb, var(--accent-strong) 10%, var(--surface));
+}
+
+.rg-node.rg-related rect {
+  stroke-dasharray: 5 4;
+}
+
+.rg-node.rg-flag rect {
+  stroke-width: 2;
+  fill: color-mix(in srgb, var(--accent-strong) 12%, var(--surface));
+}
+
+.rg-node.rg-status-missing rect,
+.rg-node.rg-status-archived rect {
+  stroke: var(--danger);
+  fill: color-mix(in srgb, var(--danger) 12%, var(--surface));
+}
+
+.rg-node.rg-status-matched rect { stroke: var(--success); }
+.rg-node.rg-status-dynamic rect { stroke: var(--info); }
+.rg-node.rg-status-unknown rect { stroke: var(--text-muted); }
+
+.rg-node:hover rect,
+.rg-node:focus-visible rect {
+  stroke-width: 3;
+}
+
+.rg-node.rg-selected rect {
+  stroke: var(--accent-text);
+  stroke-width: 3;
+}
+
+.rg-edge {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.rg-edge-inferred {
+  stroke: var(--text-muted);
+  stroke-dasharray: 5 5;
+}
+
+.rg-arrow {
+  fill: var(--border-strong);
+}
+
+.rg-dim {
+  opacity: 0.14;
+}
+
+i.rg-key {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+i.rg-key.rg-layer-controller { background: var(--info); }
+i.rg-key.rg-layer-service { background: var(--success); }
+i.rg-key.rg-layer-repository { background: #b48cff; }
+i.rg-key.rg-layer-model { background: var(--warning); }
+i.rg-key.rg-layer-component { background: #6ea8ff; }
+i.rg-key.rg-status-matched { background: var(--success); border-radius: 3px; }
+i.rg-key.rg-status-missing { background: var(--danger); border-radius: 3px; }
+i.rg-key.rg-dashed {
+  background: transparent;
+  border: 1px dashed var(--text-muted);
+  border-radius: 3px;
+}
+
+/* ------------------------------ AI analysis ------------------------------ */
+
+.ai-findings {
+  list-style: none;
+  margin: var(--space-3) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ai-finding {
+  border-left: 2px solid var(--info);
+  padding-left: var(--space-3);
+}
+
+.ai-finding p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.ai-finding .ai-suggestion,
+.ai-suggestion {
+  color: var(--success-text);
 }

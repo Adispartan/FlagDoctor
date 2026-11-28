@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/app/ui.js';
-import { api, ApiError, type SummaryDto, type WorkspaceDto } from '../services/apiClient.js';
+import { rememberActiveProject } from '../services/activeProject.js';
+import {
+  api,
+  ApiError,
+  type ProjectDto,
+  type SummaryDto,
+  type WorkspaceDto,
+} from '../services/apiClient.js';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong';
@@ -65,7 +72,7 @@ export function UserOnboardingPage() {
       <PageHeader
         eyebrow="SETUP / STEP 1 OF 2"
         title="Set up your account"
-        description="Invitation-based accounts keep approvals trustworthy. Create a workspace, then connect a project."
+        description="You're signed in. Continue to project setup, or create another workspace."
       />
       {error && <p className="field-error">{error}</p>}
       {invitation && workspaces !== null && workspaces.length === 0 && (
@@ -96,7 +103,9 @@ export function UserOnboardingPage() {
       {workspaces !== null && (
         <form className="app-panel app-form" onSubmit={(event) => void createWorkspace(event)}>
           <fieldset className="form-step">
-            <legend>Create a workspace</legend>
+            <legend>
+              {workspaces.length === 0 ? 'Create a workspace' : 'Create another workspace'}
+            </legend>
             <p className="form-hint">A workspace owns projects, members and connections.</p>
             <label htmlFor="workspace-name">Workspace name</label>
             <input
@@ -125,6 +134,12 @@ export function UserOnboardingPage() {
               </li>
             ))}
           </ul>
+          <Link
+            className="button button-primary"
+            to={`/onboarding/project?workspaceId=${workspaces[0]!.id}`}
+          >
+            Continue to project setup →
+          </Link>
         </section>
       )}
     </>
@@ -157,12 +172,15 @@ export function ProjectOnboardingPage() {
   const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([]);
   const [selectedRepos, setSelectedRepos] = useState<string[]>([]);
   const [localPaths, setLocalPaths] = useState('');
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const connected = params.get('connected');
 
   const loadSummary = useCallback(async () => {
     if (!workspaceId || !projectId) return;
     try {
       setSummary(await api.summary(workspaceId, projectId));
+      rememberActiveProject({ workspaceId, projectId, projectName: '' });
     } catch (caught) {
       if (isUnauthorized(caught)) navigate('/login');
       else setError(messageOf(caught));
@@ -248,16 +266,34 @@ export function ProjectOnboardingPage() {
 
   const saveCodebases = async (): Promise<void> => {
     if (!workspaceId || !projectId) return;
-    const chosen = repositories.filter((repository) => selectedRepos.includes(repository.id));
+    const source: 'github' | 'gitlab' | undefined =
+      connected === 'github' ? 'github' : connected === 'gitlab' ? 'gitlab' : undefined;
+    const chosen = repositories
+      .filter((repository) => selectedRepos.includes(repository.id))
+      .map((repository) => ({ ...repository, provider: source }));
     const paths = localPaths
       .split('\n')
       .map((value) => value.trim())
       .filter(Boolean);
+    setError(null);
+    setSaveMessage(null);
+    if (chosen.length === 0 && paths.length === 0) {
+      setSaveMessage(
+        providers.includes('local')
+          ? 'Enter at least one local path, e.g. repos/my-repo.'
+          : 'Choose at least one repository, or add a local path.',
+      );
+      return;
+    }
+    setSaving(true);
     try {
       await api.selectCodebases(workspaceId, projectId, chosen, paths);
       await loadSummary();
+      setSaveMessage(`Saved ${chosen.length + paths.length} codebase(s).`);
     } catch (caught) {
-      setError(messageOf(caught));
+      setSaveMessage(`Could not save: ${messageOf(caught)}`);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -459,10 +495,28 @@ export function ProjectOnboardingPage() {
             <button
               className="button button-primary"
               type="button"
+              disabled={saving}
               onClick={() => void saveCodebases()}
             >
-              Save codebase selection
+              {saving ? 'Saving…' : 'Save codebase selection'}
             </button>
+            {saveMessage && (
+              <p className="form-hint" role="status">
+                {saveMessage}
+              </p>
+            )}
+            {summary && summary.codebases.length > 0 && (
+              <fieldset className="form-step">
+                <legend>Saved codebases</legend>
+                <ul>
+                  {summary.codebases.map((codebase) => (
+                    <li key={codebase.id}>
+                      {codebase.displayName} <span className="form-hint">({codebase.provider})</span>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+            )}
           </section>
         </>
       )}
@@ -472,11 +526,14 @@ export function ProjectOnboardingPage() {
 
 export function DeviceAuthorizePage() {
   const [params] = useSearchParams();
-  const code = params.get('code') ?? '';
+  const [code, setCode] = useState(params.get('code') ?? '');
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [workspaceId, setWorkspaceId] = useState('');
+  const [projects, setProjects] = useState<ProjectDto[]>([]);
   const [projectId, setProjectId] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [authorized, setAuthorized] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api
@@ -495,17 +552,25 @@ export function DeviceAuthorizePage() {
     if (!workspaceId) return;
     api
       .listProjects(workspaceId)
-      .then((result) => setProjectId(result.projects[0]?.id ?? ''))
+      .then((result) => {
+        setProjects(result.projects);
+        setProjectId(result.projects[0]?.id ?? '');
+      })
       .catch((caught) => setMessage(messageOf(caught)));
   }, [workspaceId]);
 
   const confirm = async (): Promise<void> => {
-    if (!code || !workspaceId || !projectId) return;
+    if (!code.trim() || !workspaceId || !projectId) return;
+    setBusy(true);
+    setMessage(null);
     try {
-      await api.confirmDevice(code, workspaceId, projectId);
-      setMessage('Device authorized. You can return to the CLI.');
+      await api.confirmDevice(code.trim(), workspaceId, projectId);
+      setAuthorized(true);
+      setMessage('Device authorized. You can return to the terminal — the CLI will finish logging in.');
     } catch (caught) {
       setMessage(messageOf(caught));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -514,10 +579,23 @@ export function DeviceAuthorizePage() {
       <PageHeader
         eyebrow="CLI / DEVICE AUTHORIZATION"
         title="Authorize FlagDoctor CLI"
-        description={`Device code: ${code || 'missing'}`}
+        description="Approve the code shown in your terminal and choose which project this CLI may sync reports to."
       />
       <section className="app-panel">
-        {message && <p className="form-hint">{message}</p>}
+        {message && (
+          <p className={authorized ? 'form-hint' : 'field-error'} role="status">
+            {message}
+          </p>
+        )}
+        <label htmlFor="device-code">Device code</label>
+        <input
+          id="device-code"
+          value={code}
+          placeholder="Paste the code from your terminal"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => setCode(event.target.value)}
+        />
         <label htmlFor="device-workspace">Workspace</label>
         <select
           id="device-workspace"
@@ -531,13 +609,31 @@ export function DeviceAuthorizePage() {
           ))}
         </select>
         <label htmlFor="device-project">Project</label>
-        <input
-          id="device-project"
-          value={projectId}
-          onChange={(event) => setProjectId(event.target.value)}
-        />
-        <button className="button button-primary" type="button" onClick={() => void confirm()}>
-          Authorize device
+        {projects.length === 0 ? (
+          <p className="form-hint">
+            This workspace has no projects yet. <Link to="/onboarding/project">Create one</Link>,
+            then come back to this page.
+          </p>
+        ) : (
+          <select
+            id="device-project"
+            value={projectId}
+            onChange={(event) => setProjectId(event.target.value)}
+          >
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          className="button button-primary"
+          type="button"
+          disabled={busy || authorized || !code.trim() || !projectId}
+          onClick={() => void confirm()}
+        >
+          {busy ? 'Authorizing…' : authorized ? 'Authorized' : 'Authorize device'}
         </button>
       </section>
     </>

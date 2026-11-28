@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CodeBlock,
@@ -10,7 +9,8 @@ import {
   StatusBadge,
 } from '../components/app/ui.js';
 import { WORKFLOW_COMMANDS } from '../data.js';
-import { listScans, type StoredScan } from '../services/scanService.js';
+import { useScans } from '../hooks/useScans.js';
+import type { StoredScan } from '../services/scanService.js';
 
 function ruleCounts(scans: StoredScan[]): Record<string, number> {
   const counts: Record<string, number> = {};
@@ -31,22 +31,13 @@ function formatTime(iso: string): string {
 }
 
 export function DashboardPage() {
-  const [scans, setScans] = useState<StoredScan[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      setScans(listScans());
-    } catch {
-      setError('Scan history could not be read from this browser.');
-    }
-  }, []);
+  const { scans, error, reload } = useScans();
 
   const header = (
     <PageHeader
       eyebrow="WORKSPACE / OVERVIEW"
       title="Dashboard"
-      description="Review the scan reports you have imported locally. FlagDoctor scans run through the CLI; nothing here is invented."
+      description="Scan reports for your project, synced from the CLI (flagdoctor scan / graph / analyze) or run from this app."
       actions={
         <Link className="button button-primary" to="/scans/new">
           New Scan <span aria-hidden="true">→</span>
@@ -59,7 +50,7 @@ export function DashboardPage() {
     return (
       <>
         {header}
-        <ErrorState message={error} />
+        <ErrorState message={error} onRetry={reload} />
       </>
     );
   }

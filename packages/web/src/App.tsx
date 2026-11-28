@@ -1,9 +1,8 @@
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/app/AppShell.js';
 import { LoginPage, SignupPage } from './pages/AuthPages.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { EnvironmentComparisonPage } from './pages/EnvironmentComparisonPage.js';
-import { FlagDependencyPage } from './pages/FlagDependencyPage.js';
 import { FlagRadarPage } from './pages/FlagRadarPage.js';
 import LandingPage from './pages/LandingPage.js';
 import { NewScanPage } from './pages/NewScanPage.js';
@@ -31,7 +30,7 @@ export default function App() {
         <Route path="/scans" element={<ScanHistoryPage />} />
         <Route path="/scans/:scanId" element={<ScanResultsPage />} />
         <Route path="/flag-radar" element={<FlagRadarPage />} />
-        <Route path="/dependencies" element={<FlagDependencyPage />} />
+        <Route path="/dependencies" element={<Navigate to="/flag-radar" replace />} />
         <Route path="/environments/compare" element={<EnvironmentComparisonPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/onboarding/user" element={<UserOnboardingPage />} />

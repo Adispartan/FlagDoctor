@@ -1,6 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useMediaQuery } from '../../hooks/useMediaQuery.js';
+import {
+  listWorkspaceProjects,
+  rememberActiveProject,
+  selectActiveProject,
+  type ActiveProject,
+  type WorkspaceProjects,
+} from '../../services/activeProject.js';
+import { api } from '../../services/apiClient.js';
 import {
   browserStorage,
   readSidebarState,
@@ -23,15 +31,8 @@ const navigation = [
   {
     to: '/flag-radar',
     label: 'FlagRadar',
-    hint: 'Relationships',
+    hint: 'Flags & code impact',
     icon: 'radar',
-    group: 'INTELLIGENCE',
-  },
-  {
-    to: '/dependencies',
-    label: 'Flag Dependencies',
-    hint: 'Code impact',
-    icon: 'layers',
     group: 'INTELLIGENCE',
   },
   {
@@ -133,11 +134,35 @@ export function AppShell() {
     readSidebarState(browserStorage()),
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [projectGroups, setProjectGroups] = useState<WorkspaceProjects[]>([]);
+  const [activeProject, setActiveProject] = useState<ActiveProject | null>(null);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [projectError, setProjectError] = useState<string | null>(null);
   const isMobile = useMediaQuery('(max-width: 900px)');
   const location = useLocation();
 
   useEffect(() => writeSidebarState(sidebarState, browserStorage()), [sidebarState]);
   useEffect(() => setDrawerOpen(false), [location.pathname]);
+
+  useEffect(() => {
+    let active = true;
+    void listWorkspaceProjects()
+      .then((loaded) => {
+        if (!active) return;
+        setProjectGroups(loaded);
+        setActiveProject(selectActiveProject(loaded));
+      })
+      .catch(() => {
+        // Signed out or API unavailable: the project controls stay hidden.
+        if (active) {
+          setProjectGroups([]);
+          setActiveProject(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!drawerOpen || !isMobile) return;
@@ -161,6 +186,47 @@ export function AppShell() {
     else setSidebarState((state) => (state === 'expanded' ? 'collapsed' : 'expanded'));
   };
 
+  const switchProject = (value: string): void => {
+    const separator = value.indexOf(':');
+    if (separator < 0) return;
+    const workspaceId = value.slice(0, separator);
+    const projectId = value.slice(separator + 1);
+    const project = projectGroups
+      .find((group) => group.workspace.id === workspaceId)
+      ?.projects.find((candidate) => candidate.id === projectId);
+    if (!project) return;
+    const next = { workspaceId, projectId, projectName: project.name };
+    rememberActiveProject(next);
+    setActiveProject(next);
+    setProjectError(null);
+  };
+
+  const createProject = async (event: FormEvent): Promise<void> => {
+    event.preventDefault();
+    const name = newProjectName.trim();
+    const workspaceId = activeProject?.workspaceId ?? projectGroups[0]?.workspace.id;
+    if (!name || !workspaceId) return;
+    setProjectError(null);
+    try {
+      await api.createProject(workspaceId, name);
+      const loaded = await listWorkspaceProjects();
+      setProjectGroups(loaded);
+      const created = loaded
+        .find((group) => group.workspace.id === workspaceId)
+        ?.projects.find((candidate) => candidate.name === name);
+      if (created) {
+        const next = { workspaceId, projectId: created.id, projectName: created.name };
+        rememberActiveProject(next);
+        setActiveProject(next);
+      } else {
+        setActiveProject(selectActiveProject(loaded));
+      }
+      setNewProjectName('');
+    } catch (caught) {
+      setProjectError(caught instanceof Error ? caught.message : 'Could not create the project.');
+    }
+  };
+
   const segments = location.pathname.split('/').filter(Boolean);
   const routeLabels: Record<string, string> = {
     dashboard: 'DASHBOARD',
@@ -168,7 +234,6 @@ export function AppShell() {
     'scans/new': 'NEW SCAN',
     scans: 'SCAN HISTORY',
     'flag-radar': 'FLAGRADAR',
-    dependencies: 'FLAG DEPENDENCIES',
     'environments/compare': 'COMPARE',
     settings: 'SETTINGS',
   };
@@ -287,12 +352,68 @@ export function AppShell() {
             <span>{breadcrumb.split(' / ')[0]} /</span> {breadcrumb.split(' / ')[1]}
           </div>
           <div className="app-header-actions">
+            {projectGroups.length > 0 && (
+              <div className="app-project-switcher">
+                <label className="sr-only" htmlFor="active-project">
+                  Active project
+                </label>
+                <select
+                  id="active-project"
+                  aria-label="Active project"
+                  value={
+                    activeProject ? `${activeProject.workspaceId}:${activeProject.projectId}` : ''
+                  }
+                  onChange={(event) => switchProject(event.target.value)}
+                >
+                  {projectGroups.map((group) => (
+                    <optgroup key={group.workspace.id} label={group.workspace.name}>
+                      {group.projects.map((project) => (
+                        <option
+                          key={project.id}
+                          value={`${group.workspace.id}:${project.id}`}
+                        >
+                          {project.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <form
+                  className="app-project-create"
+                  onSubmit={(event) => void createProject(event)}
+                >
+                  <label className="sr-only" htmlFor="new-project-name">
+                    New project name
+                  </label>
+                  <input
+                    id="new-project-name"
+                    value={newProjectName}
+                    onChange={(event) => setNewProjectName(event.target.value)}
+                    placeholder="New project"
+                    aria-label="New project name"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Create project"
+                    title="Create project"
+                    disabled={!newProjectName.trim()}
+                  >
+                    +
+                  </button>
+                </form>
+                {projectError && (
+                  <span className="app-project-error" role="alert">
+                    {projectError}
+                  </span>
+                )}
+              </div>
+            )}
             <span className="app-header-context">LOCAL MODE</span>
             <ThemeToggle />
           </div>
         </header>
         <main className="app-content" id="main-content">
-          <Outlet />
+          <Outlet key={activeProject?.projectId ?? 'no-project'} />
         </main>
       </div>
     </div>

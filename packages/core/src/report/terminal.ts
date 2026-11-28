@@ -28,7 +28,9 @@ export function formatTerminalReport(report: ScanReport): string {
     lines.push('');
     for (const finding of report.findings) {
       const location = finding.filePath
-        ? `${finding.filePath}:${finding.line ?? 0}:${finding.column ?? 0}`
+        ? finding.line
+          ? `${finding.filePath}:${finding.line}:${finding.column ?? 1}`
+          : finding.filePath
         : 'no source location';
       lines.push(
         `[${finding.ruleId}] ${finding.id} ${finding.severity}/${finding.confidence} ${finding.flagName ?? '(dynamic)'} — ${location}`,

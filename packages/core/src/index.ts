@@ -78,7 +78,11 @@ export { buildCallGraph, findCallees, findCallers } from './callgraph/buildCallG
 export type { BuildCallGraphOptions, CallGraph } from './callgraph/buildCallGraph.js';
 export { classifyLayer } from './callgraph/classifyLayer.js';
 
-export { buildAnalysisContext } from './llm/buildAnalysisContext.js';
+export {
+  buildAnalysisContext,
+  DEFAULT_CONTEXT_MAX_CHARS,
+  fitAnalysisContext,
+} from './llm/buildAnalysisContext.js';
 export type { AnalysisContext, AnalysisContextFlag, AnalysisContextFinding } from './llm/buildAnalysisContext.js';
 export {
   DEFAULT_GROQ_BASE_URL,
@@ -89,3 +93,6 @@ export {
 export type { GroqAnalysisResult, GroqClientOptions } from './llm/groqClient.js';
 export { GroqAdapterError } from './llm/errors.js';
 export type { GroqErrorKind } from './llm/errors.js';
+export { analyzeReport } from './llm/analyzeReport.js';
+export type { AnalyzeReportResult } from './llm/analyzeReport.js';
+export { extractJsonObject, stripReasoning } from './llm/groqClient.js';

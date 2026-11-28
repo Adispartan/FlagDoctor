@@ -17,7 +17,7 @@ export default defineConfig({
       },
       {
         find: /^@flagdoctor\/cli$/,
-        replacement: fromRoot('./packages/cli/src/index.ts'),
+        replacement: fromRoot('./packages/cli/src/index.tsx'),
       },
       {
         find: /^@flagdoctor\/api$/,
@@ -31,6 +31,6 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['packages/**/*.test.ts'],
+    include: ['packages/**/*.test.ts', 'packages/**/*.test.tsx'],
   },
 });

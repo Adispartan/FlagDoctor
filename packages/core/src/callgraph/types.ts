@@ -18,4 +18,6 @@ export function symbolKey(ref: SymbolRef): string {
 export interface ImpactNode extends SymbolRef {
   readonly layer: Layer;
   readonly depth: number;
+  /** Key of the node this one was reached from (see symbolKey). */
+  readonly via?: string | null;
 }

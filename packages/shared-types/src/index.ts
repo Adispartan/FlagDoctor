@@ -206,6 +206,11 @@ export const impactNodeSchema = z.object({
   functionName: z.string().min(1),
   layer: layerSchema,
   depth: z.number().int().positive(),
+  /**
+   * Key (`file#class#function`) of the node this one was reached from: for callers, the
+   * function it calls; for callees, the function that calls it. Absent in older reports.
+   */
+  via: z.string().nullable().optional(),
 });
 export type ImpactNode = z.infer<typeof impactNodeSchema>;
 
@@ -309,6 +314,16 @@ export const scanReportSchema = z.object({
   error: z.object({ kind: adapterErrorKindSchema, message: z.string() }).nullable(),
   /** Which files/classes/functions each flag affects. Empty for older reports. */
   dependencies: z.array(flagDependencySchema).default([]),
+  /** Present when an LLM reviewed this report; its findings carry origin 'llm'. */
+  analysis: z
+    .object({
+      provider: z.string(),
+      model: z.string(),
+      summary: z.string(),
+      analyzedAt: z.string(),
+    })
+    .nullable()
+    .optional(),
 });
 export type ScanReport = z.infer<typeof scanReportSchema>;
 

@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../auth/AuthProvider.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { api, ApiError } from '../services/apiClient.js';
 
@@ -106,15 +107,12 @@ function PasswordField({
   );
 }
 
-const AUTH_NOTICE =
-  'Authentication is not configured in this build. No credentials were sent or stored. The local CLI workspace remains available without sign-in.';
-
 export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState(false);
   const navigate = useNavigate();
+  const { markAuthenticated } = useAuth();
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -129,9 +127,9 @@ export function LoginPage() {
     setError(null);
     try {
       await api.login(email, password);
+      markAuthenticated();
       navigate('/onboarding/user');
     } catch (caught) {
-      setNotice(true);
       setError(errorMessage(caught));
     }
   };
@@ -169,11 +167,6 @@ export function LoginPage() {
             {error}
           </p>
         )}
-        {notice && (
-          <p className="auth-notice" role="status">
-            {AUTH_NOTICE}
-          </p>
-        )}
         <button type="submit" className="button button-primary auth-submit">
           Sign In
         </button>
@@ -191,7 +184,7 @@ export function SignupPage() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState(false);
+  const { markAuthenticated } = useAuth();
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -207,14 +200,20 @@ export function SignupPage() {
       setError('Passwords do not match.');
       return;
     }
-    if (!invitation) {
-      setNotice(true);
-      setError('Registration is invitation-only. Ask a workspace owner for an invitation link.');
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setError('Enter a valid email address.');
       return;
     }
     setError(null);
     try {
-      await api.acceptInvitation(invitation, name, password);
+      // An invitation adds the user to an existing workspace; otherwise signup
+      // creates the account and its first workspace.
+      if (invitation) {
+        await api.acceptInvitation(invitation, name, password);
+      } else {
+        await api.signup(name, email, password);
+      }
+      markAuthenticated();
       navigate('/onboarding/user');
     } catch (caught) {
       setError(errorMessage(caught));
@@ -267,11 +266,6 @@ export function SignupPage() {
         {error && (
           <p className="field-error" role="alert">
             {error}
-          </p>
-        )}
-        {notice && (
-          <p className="auth-notice" role="status">
-            {AUTH_NOTICE}
           </p>
         )}
         <button type="submit" className="button button-primary auth-submit">

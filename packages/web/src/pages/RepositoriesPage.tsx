@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   CodeBlock,
   EmptyState,
+  ErrorState,
   LoadingSkeleton,
   PageHeader,
   StatusBadge,
 } from '../components/app/ui.js';
 import { WORKFLOW_COMMANDS } from '../data.js';
+import { ApiError } from '../services/apiClient.js';
 import {
-  addRepository,
-  listRepositories,
-  removeRepository,
-  type RepositoryView,
-} from '../services/repositoryService.js';
+  addLocalCodebase,
+  loadRepositoryViews,
+  removeCodebase,
+} from '../services/repositoryApi.js';
+import type { RepositoryView } from '../services/repositoryService.js';
 
 function time(iso: string | null): string {
   if (!iso) return 'Never scanned';
@@ -31,12 +33,23 @@ export function RepositoriesPage() {
   const [language, setLanguage] = useState('all');
   const [sort, setSort] = useState('recent');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', path: '', environment: 'development' });
+  const navigate = useNavigate();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [form, setForm] = useState({ path: '' });
   const [formError, setFormError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RepositoryView | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  const refresh = (): void => setRepositories(listRepositories());
+  const refresh = (): void => {
+    setLoadError(null);
+    loadRepositoryViews()
+      .then(setRepositories)
+      .catch((caught: unknown) => {
+        if (caught instanceof ApiError && caught.status === 401) navigate('/login');
+        else setLoadError(caught instanceof Error ? caught.message : 'Could not load repositories.');
+        setRepositories([]);
+      });
+  };
   useEffect(refresh, []);
 
   const languages = useMemo(
@@ -64,30 +77,36 @@ export function RepositoriesPage() {
 
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
-    const result = addRepository(form);
-    if (!result.ok) {
-      setFormError(result.error);
-      return;
-    }
-    setForm({ name: '', path: '', environment: 'development' });
-    setFormError(null);
-    setDrawerOpen(false);
-    refresh();
+    addLocalCodebase(form.path)
+      .then(() => {
+        setForm({ path: '' });
+        setFormError(null);
+        setDrawerOpen(false);
+        refresh();
+      })
+      .catch((caught: unknown) =>
+        setFormError(caught instanceof Error ? caught.message : 'Could not save the codebase.'),
+      );
   };
 
   const onRemove = (): void => {
     if (!selected || selected.origin !== 'registration') return;
-    removeRepository(selected.id);
-    setSelected(null);
-    setConfirming(false);
-    refresh();
+    removeCodebase(selected.id)
+      .then(() => {
+        setSelected(null);
+        setConfirming(false);
+        refresh();
+      })
+      .catch((caught: unknown) =>
+        setLoadError(caught instanceof Error ? caught.message : 'Could not remove the codebase.'),
+      );
   };
 
   const header = (
     <PageHeader
       eyebrow="WORKSPACE / REPOSITORIES"
       title="Repositories"
-      description="Manage the codebases connected to your FlagDoctor workspace."
+      description="Codebases saved on your project (onboarding, flagdoctor init, or added here), with their scan activity."
       actions={
         <button type="button" className="button button-primary" onClick={() => setDrawerOpen(true)}>
           Add Repository <span aria-hidden="true">+</span>
@@ -108,16 +127,17 @@ export function RepositoriesPage() {
   return (
     <>
       {header}
+      {loadError && <ErrorState message={loadError} onRetry={refresh} />}
       <section className="metric-grid" aria-label="Repository summary">
         <div className="metric-card">
           <p>REPOSITORIES</p>
           <strong>{repositories.length}</strong>
-          <small>Registered locally or seen in reports</small>
+          <small>Saved on the project or seen in reports</small>
         </div>
         <div className="metric-card">
           <p>WITH SCAN ACTIVITY</p>
           <strong>{repositories.filter((repo) => repo.lastScanAt).length}</strong>
-          <small>From imported reports</small>
+          <small>From synced reports</small>
         </div>
         <div className="metric-card">
           <p>WITH FINDINGS</p>
@@ -181,7 +201,7 @@ export function RepositoriesPage() {
         {repositories.length === 0 ? (
           <EmptyState
             title="Your codebases belong here."
-            description="Add a repository to start discovering and diagnosing your Flagsmith references. Registrations are local metadata; the browser does not gain filesystem access."
+            description="Add a local source directory to scan from the server, or connect GitHub/GitLab in project onboarding."
             actions={
               <button
                 type="button"
@@ -248,12 +268,11 @@ export function RepositoriesPage() {
       <section className="app-panel">
         <div className="panel-head">
           <h2>Local CLI workflow</h2>
-          <span className="panel-meta">Repository metadata only</span>
+          <span className="panel-meta">Synced with the API</span>
         </div>
         <p className="panel-copy">
-          Repository registrations store a name, path and default environment in this browser. They
-          do not read, clone or modify source files. Run the real CLI from the repository root to
-          produce scan reports, then import them.
+          Codebases are stored with your project. After <code>flagdoctor login</code>, every scan,
+          graph and analyze run from your terminal is uploaded and appears here automatically.
         </p>
         <CodeBlock code={WORKFLOW_COMMANDS.slice(0, 2).join('\n')} label="CLI" />
       </section>
@@ -277,27 +296,15 @@ export function RepositoriesPage() {
               </button>
             </div>
             <label>
-              Repository name
-              <input
-                value={form.name}
-                onChange={(event) => setForm({ ...form, name: event.target.value })}
-              />
-            </label>
-            <label>
               Source directory
               <input
                 value={form.path}
-                placeholder="C:/repos/my-app"
-                onChange={(event) => setForm({ ...form, path: event.target.value })}
+                placeholder="repos/my-app"
+                onChange={(event) => setForm({ path: event.target.value })}
               />
-              <small>Text metadata only — the browser cannot access this path.</small>
-            </label>
-            <label>
-              Default environment
-              <input
-                value={form.environment}
-                onChange={(event) => setForm({ ...form, environment: event.target.value })}
-              />
+              <small>
+                Relative to the directory the API is allowed to scan (FLAGDOCTOR_SCAN_ROOT).
+              </small>
             </label>
             {formError && (
               <p className="field-error" role="alert">
@@ -305,7 +312,7 @@ export function RepositoriesPage() {
               </p>
             )}
             <button type="submit" className="button button-primary">
-              Save registration
+              Save codebase
             </button>
           </form>
         </div>
@@ -340,7 +347,7 @@ export function RepositoriesPage() {
               <strong>{selected.path}</strong>
             </div>
             <div className="detail-line">
-              <span>DEFAULT ENV</span>
+              <span>FIRST ENV</span>
               <strong>{selected.environment}</strong>
             </div>
             <div className="detail-line">
@@ -371,7 +378,7 @@ export function RepositoriesPage() {
               <div className="destructive-zone">
                 {confirming ? (
                   <>
-                    <p>Remove this local registration? Source files are never touched.</p>
+                    <p>Remove this codebase from the project? Source files are never touched.</p>
                     <button type="button" className="button button-ghost" onClick={onRemove}>
                       Confirm removal
                     </button>
@@ -389,7 +396,7 @@ export function RepositoriesPage() {
                     className="button button-ghost"
                     onClick={() => setConfirming(true)}
                   >
-                    Remove registration
+                    Remove codebase
                   </button>
                 )}
               </div>

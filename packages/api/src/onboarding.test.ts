@@ -295,4 +295,124 @@ describe('onboarding and integrations API', () => {
     expect(me.statusCode).toBe(200);
     expect(me.json().projectId).toBe(projectId);
   }, 20000);
+
+  it('signs up into a first workspace, then logs out and back in', async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ config: testConfig(), store });
+
+    const signup = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/signup',
+      payload: { name: 'Ada', email: 'Ada@Example.test', password: 'password123' },
+    });
+    expect(signup.statusCode).toBe(200);
+    const signedUp = signup.json();
+    expect(signedUp.user.email).toBe('ada@example.test');
+    expect(signedUp.workspace.name).toBe("Ada's workspace");
+    expect(signedUp.csrfToken).toBeTruthy();
+    // Postgres columns are uuid: row ids must not be base64url tokens.
+    expect(signedUp.user.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(signedUp.workspace.id).toMatch(/^[0-9a-f-]{36}$/i);
+
+    const cookies = cookieJar(signup);
+    const sessionHeader = { cookie: `fd_session=${String(cookies.fd_session)}` };
+    const me = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: sessionHeader });
+    expect(me.statusCode).toBe(200);
+    expect(me.json().workspaces).toEqual([signedUp.workspace]);
+
+    const logout = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/logout',
+      headers: sessionHeader,
+    });
+    expect(logout.statusCode).toBe(200);
+    const afterLogout = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: sessionHeader,
+    });
+    expect(afterLogout.statusCode).toBe(401);
+
+    const badLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'ada@example.test', password: 'wrong-password' },
+    });
+    expect(badLogin.statusCode).toBe(401);
+
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'ada@example.test', password: 'password123' },
+    });
+    expect(login.statusCode).toBe(200);
+    expect(login.json().user.id).toBe(signedUp.user.id);
+  }, 20000);
+
+  it('rejects invalid and duplicate signups without creating extra accounts', async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ config: testConfig(), store });
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/signup',
+      payload: { name: '', email: 'not-an-email', password: 'short' },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(cookieJar(invalid).fd_session).toBeUndefined();
+
+    const payload = { name: 'Grace', email: 'grace@example.test', password: 'password123' };
+    const first = await app.inject({ method: 'POST', url: '/api/v1/auth/signup', payload });
+    expect(first.statusCode).toBe(200);
+
+    const duplicate = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/signup',
+      payload: { ...payload, name: 'Someone Else' },
+    });
+    expect(duplicate.statusCode).toBe(409);
+    expect(store.users).toHaveLength(1);
+    expect(store.workspaces).toHaveLength(1);
+  });
+
+  it('allows credentialed CORS requests only from the configured web origin', async () => {
+    const app = buildApp({ config: testConfig(), store: new MemoryStore() });
+
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/v1/auth/login',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'content-type',
+      },
+    });
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+
+    const deletePreflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/v1/workspaces/id/projects/id/flagsmith',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': 'DELETE',
+      },
+    });
+    expect(deletePreflight.headers['access-control-allow-methods']).toContain('DELETE');
+
+    const allowed = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+      headers: { origin: 'http://localhost:5173' },
+    });
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+
+    const denied = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+      headers: { origin: 'https://not-the-web-origin.example.test' },
+    });
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+  });
 });

@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Finding, ScanReport } from '@flagdoctor/shared-types';
 import {
   CodeBlock,
   CopyButton,
   EmptyState,
+  ErrorState,
   LoadingSkeleton,
   PageHeader,
   SeverityBadge,
   StatusBadge,
 } from '../components/app/ui.js';
-import { getScan, type StoredScan } from '../services/scanService.js';
+import { AiAnalysisPanel } from '../components/app/AiAnalysisPanel.js';
+import { useScan } from '../hooks/useScans.js';
+import { removeScan } from '../services/scanApi.js';
 
 function formatReport(report: ScanReport): string {
   return JSON.stringify(report, null, 2);
@@ -23,15 +26,14 @@ function locationLabel(finding: Finding): string {
 
 export function ScanResultsPage() {
   const { scanId } = useParams();
-  const [scan, setScan] = useState<StoredScan | null | undefined>(undefined);
+  const navigate = useNavigate();
+  const { scan, error } = useScan(scanId);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [rule, setRule] = useState('all');
   const [severity, setSeverity] = useState('all');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setScan(scanId ? getScan(scanId) : null);
-  }, [scanId]);
 
   const findings = useMemo(() => {
     if (!scan) return [];
@@ -51,17 +53,29 @@ export function ScanResultsPage() {
   if (scan === undefined) {
     return <LoadingSkeleton rows={6} />;
   }
+  if (error) {
+    return (
+      <>
+        <PageHeader
+          eyebrow="WORKSPACE / RESULTS"
+          title="Scan unavailable"
+          description="The report could not be loaded."
+        />
+        <ErrorState message={error} />
+      </>
+    );
+  }
   if (!scan) {
     return (
       <>
         <PageHeader
           eyebrow="WORKSPACE / RESULTS"
           title="Scan not found"
-          description="This report is not available in the local imported history."
+          description="This report is not part of the active project's history."
         />
         <EmptyState
           title="No report for this identifier"
-          description="The link may be stale, or the report has been removed from this browser."
+          description="The link may be stale, or the scan was deleted."
           actions={
             <Link className="button button-primary" to="/scans">
               Back to Scan History
@@ -74,6 +88,18 @@ export function ScanResultsPage() {
 
   const report = scan.report;
   const json = formatReport(report);
+  const onDelete = async (): Promise<void> => {
+    if (!window.confirm('Delete this scan from the project history?')) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await removeScan(scan.id);
+      navigate('/scans');
+    } catch (caught) {
+      setDeleteError(caught instanceof Error ? caught.message : 'Could not delete the scan.');
+      setDeleting(false);
+    }
+  };
   const download = (): void => {
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -89,12 +115,20 @@ export function ScanResultsPage() {
       <PageHeader
         eyebrow="WORKSPACE / RESULTS"
         title={report.project?.name ?? 'Scan report'}
-        description={`Imported ${new Date(scan.importedAt).toLocaleString()} · environment ${report.environment}`}
+        description={`Stored ${new Date(scan.importedAt).toLocaleString()} · environment ${report.environment}`}
         actions={
           <div className="page-actions">
             <CopyButton value={json} label="COPY JSON" />
             <button type="button" className="button button-ghost" onClick={download}>
               Download JSON
+            </button>
+            <button
+              type="button"
+              className="button button-ghost"
+              disabled={deleting}
+              onClick={() => void onDelete()}
+            >
+              {deleting ? 'Deleting…' : 'Delete scan'}
             </button>
             <Link className="button button-ghost" to="/scans">
               All scans
@@ -102,6 +136,7 @@ export function ScanResultsPage() {
           </div>
         }
       />
+      {deleteError && <p className="field-error">{deleteError}</p>}
 
       <section className="app-panel scan-context">
         <div>
@@ -126,6 +161,8 @@ export function ScanResultsPage() {
           </strong>
         </div>
       </section>
+
+      <AiAnalysisPanel scan={scan} />
 
       {report.status !== 'completed' && (
         <div className="result-warning" role="status">

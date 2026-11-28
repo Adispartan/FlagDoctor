@@ -1,8 +1,10 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CodeBlock, CopyButton, ErrorState, PageHeader } from '../components/app/ui.js';
 import { LINKS } from '../data.js';
-import { importScanReport } from '../services/scanService.js';
+import { resolveActiveProject } from '../services/activeProject.js';
+import { api, type SummaryDto } from '../services/apiClient.js';
+import { importReportToServer, runServerScan } from '../services/scanApi.js';
 
 interface FormState {
   root: string;
@@ -24,6 +26,36 @@ export function NewScanPage() {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [importError, setImportError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<SummaryDto | null>(null);
+  const [serverEnv, setServerEnv] = useState('');
+  const [serverCodebase, setServerCodebase] = useState('');
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
+
+  useEffect(() => {
+    resolveActiveProject()
+      .then((active) => (active ? api.summary(active.workspaceId, active.projectId) : null))
+      .then((result) => {
+        setSummary(result);
+        setServerEnv(result?.flagsmith?.environments[0]?.alias ?? '');
+      })
+      .catch(() => setSummary(null));
+  }, []);
+
+  const localCodebases = (summary?.codebases ?? []).filter((codebase) => codebase.provider === 'local');
+  const canRunOnServer = Boolean(summary?.flagsmith) && localCodebases.length > 0;
+
+  const onRunOnServer = async (): Promise<void> => {
+    setRunning(true);
+    setRunError(null);
+    try {
+      const scanId = await runServerScan(serverEnv, serverCodebase || undefined);
+      navigate(`/scans/${scanId}`);
+    } catch (caught) {
+      setRunError(caught instanceof Error ? caught.message : 'The scan could not be run.');
+      setRunning(false);
+    }
+  };
 
   const command = `npm run flagdoctor -- scan --env ${form.environment || 'production'}`;
 
@@ -48,9 +80,13 @@ export function NewScanPage() {
     if (!file) return;
     setImportError(null);
     const text = await file.text();
-    const result = importScanReport(text);
-    if (result.ok) navigate(`/scans/${result.scan.id}`);
-    else setImportError(result.error);
+    try {
+      const result = await importReportToServer(text);
+      if (result.ok) navigate(`/scans/${result.scanId}`);
+      else setImportError(result.error);
+    } catch (caught) {
+      setImportError(caught instanceof Error ? caught.message : 'The report could not be saved.');
+    }
   };
 
   const onSubmit = (event: FormEvent): void => {
@@ -63,7 +99,7 @@ export function NewScanPage() {
       <PageHeader
         eyebrow="WORKSPACE / NEW SCAN"
         title="Configure a scan"
-        description="FlagDoctor runs locally against a real repository and Flagsmith environment. This page prepares the command and imports the JSON report it produces."
+        description="Run a scan on the server against a saved codebase, or run the CLI locally (after flagdoctor login) and its reports sync here automatically."
       />
 
       <div className="app-two-column">
@@ -168,6 +204,60 @@ export function NewScanPage() {
 
         <section className="app-panel">
           <div className="panel-head">
+            <h2>Run on the server</h2>
+            <span className="panel-meta">Saved codebase + Flagsmith connection</span>
+          </div>
+          {canRunOnServer ? (
+            <div className="app-form">
+              <label htmlFor="server-env">
+                Environment
+                <select
+                  id="server-env"
+                  value={serverEnv}
+                  onChange={(event) => setServerEnv(event.target.value)}
+                >
+                  {(summary?.flagsmith?.environments ?? []).map((environment) => (
+                    <option key={environment.alias} value={environment.alias}>
+                      {environment.alias} → {environment.flagsmithEnvironment}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label htmlFor="server-codebase">
+                Codebase
+                <select
+                  id="server-codebase"
+                  value={serverCodebase}
+                  onChange={(event) => setServerCodebase(event.target.value)}
+                >
+                  {localCodebases.map((codebase) => (
+                    <option key={codebase.id} value={codebase.id}>
+                      {codebase.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={running || !serverEnv}
+                onClick={() => void onRunOnServer()}
+              >
+                {running ? 'Scanning…' : 'Run scan'}
+              </button>
+              {runError && <ErrorState message={runError} />}
+            </div>
+          ) : (
+            <p className="panel-copy">
+              Connect Flagsmith and add a local codebase in project onboarding (or{' '}
+              <code>flagdoctor init</code> after <code>flagdoctor login</code>) to run scans from
+              here. The Flagsmith token stays on the server and is never sent to the browser.
+            </p>
+          )}
+        </section>
+
+        <section className="app-panel">
+          <div className="panel-head">
             <h2>Run the real command</h2>
             <span className="panel-meta">Local execution</span>
           </div>
@@ -181,8 +271,8 @@ export function NewScanPage() {
             <CopyButton value={command} />
           </div>
           <p className="form-hint">
-            The browser does not execute scans and cannot read arbitrary local files. Import the
-            resulting JSON report below to inspect real findings here.
+            After <code>flagdoctor login</code>, scan, graph and analyze reports upload by
+            themselves. You can also import a JSON report file below; it is saved to your project.
           </p>
 
           <div className="import-box">

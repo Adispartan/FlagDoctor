@@ -1,10 +1,27 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CodeBlock, PageHeader } from '../components/app/ui.js';
+import { resolveActiveProject, type ActiveProject } from '../services/activeProject.js';
+import { api, type SummaryDto } from '../services/apiClient.js';
 import { LINKS, WORKFLOW_COMMANDS } from '../data.js';
 import { useTheme } from '../theme/ThemeProvider.js';
 
 export function SettingsPage() {
   const { theme } = useTheme();
+  const [project, setProject] = useState<ActiveProject | null>(null);
+  const [summary, setSummary] = useState<SummaryDto | null>(null);
+  const [projectError, setProjectError] = useState<string | null>(null);
+
+  useEffect(() => {
+    resolveActiveProject()
+      .then(async (active) => {
+        setProject(active);
+        if (active) setSummary(await api.summary(active.workspaceId, active.projectId));
+      })
+      .catch((caught: unknown) =>
+        setProjectError(caught instanceof Error ? caught.message : 'Could not load the project.'),
+      );
+  }, []);
 
   return (
     <>
@@ -15,6 +32,58 @@ export function SettingsPage() {
       />
 
       <div className="settings-grid">
+        <section className="app-panel">
+          <div className="panel-head">
+            <h2>00 / Project connections</h2>
+            <span className="panel-meta">Live from the API</span>
+          </div>
+          {projectError && <p className="field-error">{projectError}</p>}
+          {!project && !projectError && (
+            <p className="panel-copy">
+              No project yet. <Link to="/onboarding/project">Create one</Link> to connect Flagsmith
+              and your codebases.
+            </p>
+          )}
+          {project && summary && (
+            <>
+              <div className="detail-line">
+                <span>PROJECT</span>
+                <strong>{project.projectName}</strong>
+              </div>
+              <div className="detail-line">
+                <span>FLAGSMITH</span>
+                <strong>
+                  {summary.flagsmith
+                    ? `${summary.flagsmith.status} · project ${summary.flagsmith.projectRef}`
+                    : 'not connected'}
+                </strong>
+              </div>
+              <div className="detail-line">
+                <span>ENVIRONMENTS</span>
+                <strong>
+                  {summary.flagsmith?.environments
+                    .map((item) => `${item.alias} → ${item.flagsmithEnvironment}`)
+                    .join(', ') || 'none mapped'}
+                </strong>
+              </div>
+              <div className="detail-line">
+                <span>GIT PROVIDERS</span>
+                <strong>
+                  {summary.oauth.filter((item) => !item.revoked).map((item) => item.provider).join(', ') ||
+                    'none connected'}
+                </strong>
+              </div>
+              <div className="detail-line">
+                <span>CODEBASES</span>
+                <strong>{summary.codebases.length}</strong>
+              </div>
+              <Link className="panel-link" to="/onboarding/project">
+                Edit connections →
+              </Link>
+            </>
+          )}
+        </section>
+
         <section className="app-panel">
           <div className="panel-head">
             <h2>01 / Flagsmith connection</h2>

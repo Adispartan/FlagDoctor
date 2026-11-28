@@ -12,6 +12,8 @@ import type {
   OAuthConnection,
   OAuthProvider,
   OAuthState,
+  ScanRecord,
+  ScanSummaryRecord,
   Project,
   Session,
   Store,
@@ -24,6 +26,11 @@ function rows<T extends QueryResultRow>(result: { rows: T[] }): T[] {
 }
 
 /** Production Store. All queries are parameterised; no dynamic SQL from user input. */
+const SCAN_SUMMARY_COLUMNS = `id, project_id AS "projectId", created_by AS "createdBy", kind, source,
+  environment, status, repository, commit_sha AS "commit", flag_count AS "flagCount", errors,
+  warnings, info, total, scanned_files AS "scannedFiles", skipped_files AS "skippedFiles",
+  created_at AS "createdAt"`;
+
 export class PostgresStore implements Store {
   constructor(private readonly pool: Pool) {}
 
@@ -34,7 +41,7 @@ export class PostgresStore implements Store {
     return rows<T>(await this.pool.query<T>(text, params));
   }
 
-  async createUser(user: User): Promise<User> {
+  private async insertUser(user: User): Promise<void> {
     await this.query(
       `INSERT INTO users (id, email, password_hash, display_name, created_at, disabled_at)
        VALUES ($1,$2,$3,$4,$5,$6)`,
@@ -47,7 +54,23 @@ export class PostgresStore implements Store {
         user.disabledAt,
       ],
     );
+  }
+
+  async createUser(user: User): Promise<User> {
+    await this.insertUser(user);
     return user;
+  }
+
+  async createUserWithWorkspace(user: User, workspace: Workspace): Promise<void> {
+    await this.query('BEGIN');
+    try {
+      await this.insertUser(user);
+      await this.insertWorkspace(workspace, user.id);
+      await this.query('COMMIT');
+    } catch (error) {
+      await this.query('ROLLBACK');
+      throw error;
+    }
   }
 
   async findUserByEmail(email: string): Promise<User | null> {
@@ -99,18 +122,22 @@ export class PostgresStore implements Store {
     await this.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1`, [sessionId]);
   }
 
+  private async insertWorkspace(workspace: Workspace, ownerId: string): Promise<void> {
+    await this.query(`INSERT INTO workspaces (id, name, created_at) VALUES ($1,$2,$3)`, [
+      workspace.id,
+      workspace.name,
+      workspace.createdAt,
+    ]);
+    await this.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1,$2,'owner')`,
+      [workspace.id, ownerId],
+    );
+  }
+
   async createWorkspace(workspace: Workspace, ownerId: string): Promise<void> {
     await this.query('BEGIN');
     try {
-      await this.query(`INSERT INTO workspaces (id, name, created_at) VALUES ($1,$2,$3)`, [
-        workspace.id,
-        workspace.name,
-        workspace.createdAt,
-      ]);
-      await this.query(
-        `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1,$2,'owner')`,
-        [workspace.id, ownerId],
-      );
+      await this.insertWorkspace(workspace, ownerId);
       await this.query('COMMIT');
     } catch (error) {
       await this.query('ROLLBACK');
@@ -512,6 +539,67 @@ export class PostgresStore implements Store {
        FROM codebases WHERE project_id = $1 ORDER BY created_at`,
       [projectId],
     );
+  }
+
+  async deleteCodebase(projectId: string, codebaseId: string): Promise<boolean> {
+    const rows = await this.query<{ id: string }>(
+      `DELETE FROM codebases WHERE project_id = $1 AND id = $2 RETURNING id`,
+      [projectId, codebaseId],
+    );
+    return rows.length > 0;
+  }
+
+  async createScan(scan: ScanRecord): Promise<void> {
+    await this.query(
+      `INSERT INTO scans (id, project_id, created_by, kind, source, environment, status, repository,
+                          commit_sha, flag_count, errors, warnings, info, total, scanned_files,
+                          skipped_files, report, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18)`,
+      [
+        scan.id,
+        scan.projectId,
+        scan.createdBy,
+        scan.kind,
+        scan.source,
+        scan.environment,
+        scan.status,
+        scan.repository,
+        scan.commit,
+        scan.flagCount,
+        scan.errors,
+        scan.warnings,
+        scan.info,
+        scan.total,
+        scan.scannedFiles,
+        scan.skippedFiles,
+        JSON.stringify(scan.report),
+        scan.createdAt,
+      ],
+    );
+  }
+
+  async listScans(projectId: string, limit = 100): Promise<ScanSummaryRecord[]> {
+    return this.query<ScanSummaryRecord>(
+      `SELECT ${SCAN_SUMMARY_COLUMNS} FROM scans WHERE project_id = $1
+       ORDER BY created_at DESC LIMIT $2`,
+      [projectId, limit],
+    );
+  }
+
+  async findScan(projectId: string, scanId: string): Promise<ScanRecord | null> {
+    const rows = await this.query<ScanRecord>(
+      `SELECT ${SCAN_SUMMARY_COLUMNS}, report FROM scans WHERE project_id = $1 AND id = $2`,
+      [projectId, scanId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async deleteScan(projectId: string, scanId: string): Promise<boolean> {
+    const rows = await this.query<{ id: string }>(
+      `DELETE FROM scans WHERE project_id = $1 AND id = $2 RETURNING id`,
+      [projectId, scanId],
+    );
+    return rows.length > 0;
   }
 
   async createAuditEvent(event: NewAuditEvent): Promise<void> {

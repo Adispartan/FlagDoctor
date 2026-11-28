@@ -1,9 +1,12 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthProvider.js';
+import { getStartedHref } from '../auth/getStartedHref.js';
 import { LINKS } from '../data.js';
 import { useInView } from '../hooks/useInView.js';
 
 export function FinalCTA() {
   const { ref, inView } = useInView<HTMLElement>(0.2);
+  const { status } = useAuth();
 
   return (
     <section className={`final-cta ${inView ? 'is-visible' : ''}`} id="get-started" ref={ref}>
@@ -34,7 +37,7 @@ export function FinalCTA() {
         </h2>
         <p>Scan your code. Compare your environment. Find the flags that need attention.</p>
         <div className="hero-actions">
-          <Link className="button button-primary" to="/onboarding/user">
+          <Link className="button button-primary" to={getStartedHref(status)}>
             Get Started <span aria-hidden="true">→</span>
           </Link>
           <Link className="button button-ghost" to="/onboarding/project">

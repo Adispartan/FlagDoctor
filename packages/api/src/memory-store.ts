@@ -11,12 +11,15 @@ import type {
   OAuthConnection,
   OAuthProvider,
   OAuthState,
+  ScanRecord,
+  ScanSummaryRecord,
   Project,
   Session,
   Store,
   User,
   Workspace,
 } from './store-types.js';
+import { toScanSummary } from './store-types.js';
 
 /** In-memory Store used only by unit tests. Production uses PostgresStore. */
 export class MemoryStore implements Store {
@@ -30,6 +33,7 @@ export class MemoryStore implements Store {
   readonly flagsmithConnections: FlagsmithConnection[] = [];
   readonly oauthConnections: OAuthConnection[] = [];
   readonly oauthStates: OAuthState[] = [];
+  readonly scans: ScanRecord[] = [];
   readonly deviceAuthorizations: DeviceAuthorization[] = [];
   readonly cliTokens: CliToken[] = [];
   readonly codebases: Codebase[] = [];
@@ -38,6 +42,11 @@ export class MemoryStore implements Store {
   async createUser(user: User): Promise<User> {
     this.users.push(user);
     return user;
+  }
+
+  async createUserWithWorkspace(user: User, workspace: Workspace): Promise<void> {
+    await this.createUser(user);
+    await this.createWorkspace(workspace, user.id);
   }
 
   async findUserByEmail(email: string): Promise<User | null> {
@@ -280,6 +289,40 @@ export class MemoryStore implements Store {
 
   async listCodebases(projectId: string): Promise<Codebase[]> {
     return this.codebases.filter((item) => item.projectId === projectId);
+  }
+
+  async deleteCodebase(projectId: string, codebaseId: string): Promise<boolean> {
+    const index = this.codebases.findIndex(
+      (item) => item.projectId === projectId && item.id === codebaseId,
+    );
+    if (index < 0) return false;
+    this.codebases.splice(index, 1);
+    return true;
+  }
+
+  async createScan(scan: ScanRecord): Promise<void> {
+    this.scans.push(scan);
+  }
+
+  async listScans(projectId: string, limit = 100): Promise<ScanSummaryRecord[]> {
+    return this.scans
+      .filter((scan) => scan.projectId === projectId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+      .map(toScanSummary);
+  }
+
+  async findScan(projectId: string, scanId: string): Promise<ScanRecord | null> {
+    return this.scans.find((scan) => scan.projectId === projectId && scan.id === scanId) ?? null;
+  }
+
+  async deleteScan(projectId: string, scanId: string): Promise<boolean> {
+    const index = this.scans.findIndex(
+      (scan) => scan.projectId === projectId && scan.id === scanId,
+    );
+    if (index < 0) return false;
+    this.scans.splice(index, 1);
+    return true;
   }
 
   async createAuditEvent(event: NewAuditEvent): Promise<void> {

@@ -21,13 +21,14 @@
     "flagdoctor": "node packages/cli/dist/index.js",
     "web:dev": "npm run dev --workspace @flagdoctor/web",
     "web:build": "npm run build:site --workspace @flagdoctor/web",
-    "api:dev": "node packages/api/dist/index.js",
+    "api:dev": "nodemon packages/api/dist/index.js",
     "api:migrate": "node packages/api/dist/migrate.js"
   },
   "devDependencies": {
     "@flagdoctor/cli": "*",
     "@types/node": "^24.0.0",
     "eslint": "^10.15.0",
+    "nodemon": "^3.1.14",
     "prettier": "^3.10.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",

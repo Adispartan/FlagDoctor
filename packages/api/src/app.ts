@@ -1,8 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
+import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
-import { FlagsmithDiscovery, type FetchLike } from '@flagdoctor/core';
+import { DEFAULT_GROQ_MODEL, FlagsmithDiscovery, type FetchLike } from '@flagdoctor/core';
 import type { ApiConfig } from './config.js';
 import { isOAuthEnabled } from './config.js';
 import {
@@ -10,6 +11,7 @@ import {
   encryptSecret,
   hashPassword,
   hashToken,
+  newId,
   randomToken,
   verifyPassword,
 } from './crypto.js';
@@ -19,7 +21,8 @@ import {
   fetchProviderIdentity,
   fetchProviderRepositories,
 } from './oauth.js';
-import type { Store, User, Role, OAuthProvider } from './store-types.js';
+import { registerScanRoutes } from './scan-routes.js';
+import type { Store, User, Workspace, Role, OAuthProvider } from './store-types.js';
 
 const SESSION_COOKIE = 'fd_session';
 const CSRF_COOKIE = 'fd_csrf';
@@ -90,6 +93,14 @@ export interface AppOptions {
 export function buildApp(options: AppOptions): FastifyInstance {
   const { config, store } = options;
   const app = Fastify({ logger: false });
+
+  // Cookie-based auth needs credentialed requests from the configured web origin.
+  // An array (not a static string) makes the plugin validate the request Origin.
+  void app.register(cors, {
+    origin: [config.webOrigin],
+    credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  });
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {
@@ -164,7 +175,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const csrfToken = randomToken();
     const now = Date.now();
     await store.createSession({
-      id: randomToken(16),
+      id: newId(),
       userId,
       tokenHash: hashToken(sessionToken),
       createdAt: new Date(now).toISOString(),
@@ -204,7 +215,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     let user = await store.findUserByEmail(email);
     if (!user) {
       user = await store.createUser({
-        id: randomToken(16),
+        id: newId(),
         email,
         passwordHash: await hashPassword(input.password),
         displayName: input.name,
@@ -224,6 +235,50 @@ export function buildApp(options: AppOptions): FastifyInstance {
       targetId: user.id,
     });
     return { user: { id: user.id, email: user.email, displayName: user.displayName }, csrfToken };
+  });
+
+  app.post('/api/v1/auth/signup', async (request, reply) => {
+    const input = bodyOf(
+      z.object({
+        name: z.string().trim().min(1),
+        email: z.string().email(),
+        password: z.string().min(8),
+      }),
+      request.body,
+    );
+    const email = input.email.toLowerCase();
+    if (await store.findUserByEmail(email)) {
+      fail(409, 'An account with this email already exists');
+    }
+    const now = new Date().toISOString();
+    const user: User = {
+      id: newId(),
+      email,
+      passwordHash: await hashPassword(input.password),
+      displayName: input.name,
+      createdAt: now,
+      disabledAt: null,
+    };
+    const workspace: Workspace = {
+      id: newId(),
+      name: `${input.name}'s workspace`,
+      createdAt: now,
+    };
+    // User and first workspace (with owner membership) are created atomically.
+    await store.createUserWithWorkspace(user, workspace);
+    await store.createAuditEvent({
+      workspaceId: workspace.id,
+      actorId: user.id,
+      eventType: 'workspace.created',
+      targetType: 'workspace',
+      targetId: workspace.id,
+    });
+    const csrfToken = await issueSession(reply, user.id);
+    return {
+      user: { id: user.id, email: user.email, displayName: user.displayName },
+      workspace: { id: workspace.id, name: workspace.name, createdAt: workspace.createdAt },
+      csrfToken,
+    };
   });
 
   app.post('/api/v1/auth/login', async (request, reply) => {
@@ -266,7 +321,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     requireCsrf(request);
     const input = bodyOf(z.object({ name: z.string().min(1) }), request.body);
     const workspace = {
-      id: randomToken(16),
+      id: newId(),
       name: input.name,
       createdAt: new Date().toISOString(),
     };
@@ -297,7 +352,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     );
     const token = randomToken();
     await store.createInvitation({
-      id: randomToken(16),
+      id: newId(),
       workspaceId,
       email: input.email.toLowerCase(),
       role: input.role,
@@ -330,7 +385,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     await requireMembership(workspaceId, user);
     const input = bodyOf(z.object({ name: z.string().min(1) }), request.body);
     const project = {
-      id: randomToken(16),
+      id: newId(),
       workspaceId,
       name: input.name,
       createdBy: user.id,
@@ -414,7 +469,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     }
     const now = new Date().toISOString();
     await store.upsertFlagsmithConnection({
-      id: randomToken(16),
+      id: newId(),
       projectId,
       baseUrl: input.baseUrl,
       projectRef: String(selected.id),
@@ -428,7 +483,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     await store.upsertEnvironmentMappings(
       projectId,
       input.environments.map((mapping) => ({
-        id: randomToken(16),
+        id: newId(),
         projectId,
         alias: mapping.alias,
         flagsmithEnvironment: mapping.environment,
@@ -469,7 +524,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       if (!isOAuthEnabled(config, provider)) fail(503, `${provider} OAuth is not configured`);
       const state = randomToken();
       await store.createOAuthState({
-        id: randomToken(16),
+        id: newId(),
         projectId,
         userId: user.id,
         provider,
@@ -493,7 +548,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const token = await exchangeAuthorizationCode(config, provider, query.code, options.fetchImpl);
     const identity = await fetchProviderIdentity(config, provider, token, options.fetchImpl);
     await store.upsertOAuthConnection({
-      id: randomToken(16),
+      id: newId(),
       projectId: state.projectId,
       provider,
       providerAccountId: identity.id,
@@ -572,15 +627,22 @@ export function buildApp(options: AppOptions): FastifyInstance {
     requireCsrf(request);
     const input = bodyOf(
       z.object({
-        repositories: z.array(z.object({ id: z.string().min(1), fullName: z.string().min(1) })),
+        repositories: z.array(
+          z.object({
+            id: z.string().min(1),
+            fullName: z.string().min(1),
+            provider: z.enum(['github', 'gitlab']).optional(),
+          }),
+        ),
         localPaths: z.array(z.string().min(1)).default([]),
       }),
       request.body,
     );
     for (const repository of input.repositories) {
-      const provider: OAuthProvider = repository.fullName.includes('/') ? 'github' : 'gitlab';
+      const provider: OAuthProvider =
+        repository.provider ?? (repository.fullName.includes('/') ? 'github' : 'gitlab');
       await store.createCodebase({
-        id: randomToken(16),
+        id: newId(),
         projectId,
         provider,
         externalRepoId: repository.id,
@@ -593,7 +655,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       if (pathEscapes(localPath))
         fail(400, 'Local path must be relative and stay inside the project');
       await store.createCodebase({
-        id: randomToken(16),
+        id: newId(),
         projectId,
         provider: 'local',
         externalRepoId: localPath,
@@ -637,6 +699,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
         github: isOAuthEnabled(config, 'github'),
         gitlab: isOAuthEnabled(config, 'gitlab'),
       },
+      // Whether AI analysis is available. The key itself never leaves the server.
+      ai: { configured: config.groqApiKey !== '', model: config.groqModel || DEFAULT_GROQ_MODEL },
     };
   });
 
@@ -649,7 +713,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.post('/api/v1/cli/device/authorize', async () => {
     const code = randomToken(18);
     await store.createDeviceAuthorization({
-      id: randomToken(16),
+      id: newId(),
       codeHash: hashToken(code),
       userId: null,
       workspaceId: null,
@@ -663,6 +727,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
     return {
       code,
       verificationUri: `${config.webOrigin.replace(/\/+$/, '')}/device`,
+      // Opens the approval page with the code already filled in.
+      verificationUriComplete: `${config.webOrigin.replace(/\/+$/, '')}/device?code=${encodeURIComponent(code)}`,
       interval: 5,
       expiresIn: DEVICE_MAX_MS / 1000,
     };
@@ -696,7 +762,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       encryptSecret(cliToken, config.credentialEncryptionKey),
     );
     await store.createCliToken({
-      id: randomToken(16),
+      id: newId(),
       tokenHash: hashToken(cliToken),
       userId: user.id,
       workspaceId: input.workspaceId,
@@ -756,6 +822,20 @@ export function buildApp(options: AppOptions): FastifyInstance {
         ? { connected: true }
         : { connected: false },
     };
+  });
+
+  registerScanRoutes({
+    app,
+    config,
+    store,
+    fetchImpl: options.fetchImpl,
+    fail,
+    bodyOf,
+    param,
+    query: queryOf,
+    requireCsrf,
+    projectContext,
+    pathEscapes,
   });
 
   return app;

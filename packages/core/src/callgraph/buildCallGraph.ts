@@ -200,7 +200,7 @@ function bfs(
         visited.add(neighborKey);
         const node = graph.nodes.get(neighborKey);
         if (node) {
-          result.push({ ...node, depth: depth + 1 });
+          result.push({ ...node, depth: depth + 1, via: key });
           if (result.length >= maxNodes) break;
         }
         next.push(neighborKey);

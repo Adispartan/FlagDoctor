@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState, LoadingSkeleton, PageHeader, StatusBadge } from '../components/app/ui.js';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  PageHeader,
+  StatusBadge,
+} from '../components/app/ui.js';
+import { useScans } from '../hooks/useScans.js';
 import {
   availableEnvironments,
   compareEnvironments,
   type ComparisonRow,
   type ComparisonState,
 } from '../services/comparisonService.js';
-import { listScans } from '../services/scanService.js';
 
 const stateLabels: Record<ComparisonState, string> = {
   same: 'Same finding state',
@@ -19,7 +25,8 @@ const stateLabels: Record<ComparisonState, string> = {
 };
 
 export function EnvironmentComparisonPage() {
-  const [environments, setEnvironments] = useState<string[] | null>(null);
+  const { scans, error, reload } = useScans();
+  const environments = useMemo(() => (scans ? availableEnvironments(scans) : null), [scans]);
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
   const [compared, setCompared] = useState<{ first: string; second: string } | null>(null);
@@ -28,16 +35,15 @@ export function EnvironmentComparisonPage() {
   const [selected, setSelected] = useState<ComparisonRow | null>(null);
 
   useEffect(() => {
-    const available = availableEnvironments(listScans());
-    setEnvironments(available);
-    setFirst(available[0] ?? '');
-    setSecond(available[1] ?? available[0] ?? '');
-  }, []);
+    if (!environments) return;
+    setFirst(environments[0] ?? '');
+    setSecond(environments[1] ?? environments[0] ?? '');
+  }, [environments]);
 
   const result = useMemo(() => {
-    if (!compared) return null;
-    return compareEnvironments(listScans(), compared.first, compared.second);
-  }, [compared]);
+    if (!compared || !scans) return null;
+    return compareEnvironments(scans, compared.first, compared.second);
+  }, [compared, scans]);
 
   const rows = useMemo(() => {
     if (!result) return [];
@@ -56,6 +62,15 @@ export function EnvironmentComparisonPage() {
     />
   );
 
+  if (error) {
+    return (
+      <>
+        {header}
+        <ErrorState message={error} onRetry={reload} />
+      </>
+    );
+  }
+
   if (environments === null) {
     return (
       <>
@@ -71,7 +86,7 @@ export function EnvironmentComparisonPage() {
         {header}
         <EmptyState
           title="At least two environments are needed"
-          description="Import scan reports from two Flagsmith environments to enable comparison. No remote requests are made from this page."
+          description="Sync scan reports from two Flagsmith environments (flagdoctor scan --env …) to enable comparison."
           actions={
             <Link className="button button-primary" to="/scans/new">
               Import a report

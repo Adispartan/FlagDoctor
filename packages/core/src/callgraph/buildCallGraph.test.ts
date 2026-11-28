@@ -78,6 +78,23 @@ describe('buildCallGraph — Java', () => {
     );
   });
 
+  it('records which node each caller was reached from, so chains can be drawn exactly', async () => {
+    const graph = await buildCallGraph({ provider: providerWith(files) });
+    const callers = findCallers(graph, {
+      filePath: 'src/main/java/com/example/FeatureFlags.java',
+      className: 'FeatureFlags',
+      functionName: 'isNewUserOnboardingEnabled',
+    });
+    const service = callers.find((node) => node.className === 'SignupService');
+    const controller = callers.find((node) => node.className === 'SignupController');
+    expect(service?.via).toBe(
+      'src/main/java/com/example/FeatureFlags.java#FeatureFlags#isNewUserOnboardingEnabled',
+    );
+    expect(controller?.via).toBe(
+      'src/main/java/com/example/SignupService.java#SignupService#register',
+    );
+  });
+
   it('traces callees from the service down to the flag check and its own helper', async () => {
     const graph = await buildCallGraph({ provider: providerWith(files) });
     const callees = findCallees(graph, {

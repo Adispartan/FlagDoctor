@@ -19,7 +19,7 @@
     "paths": {
       "@flagdoctor/shared-types": ["./packages/shared-types/src/index.ts"],
       "@flagdoctor/core": ["./packages/core/src/index.ts"],
-      "@flagdoctor/cli": ["./packages/cli/src/index.ts"],
+      "@flagdoctor/cli": ["./packages/cli/src/index.tsx"],
       "@flagdoctor/api": ["./packages/api/src/index.ts"],
       "@flagdoctor/web": ["./packages/web/src/index.ts"]
     }

@@ -19,6 +19,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@fastify/cors": "^11.4.3",
     "@flagdoctor/core": "*",
     "@node-rs/argon2": "^2.2.2",
     "fastify": "^5.12.8",

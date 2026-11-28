@@ -142,3 +142,10 @@ Implemented code (not committed):
 Verification performed: `npm run build`, `npm run lint`, `npm test` (201 tests), `npm run web:build`. API tests use `MemoryStore` and injected mocked `fetchImpl`; no live provider calls were made.
 
 Still required before calling the flow production-complete: real OAuth client credentials and redirect URIs, D-015 ratification for production secret storage, a PostgreSQL instance with the migration applied, live sandbox verification of provider and Flagsmith responses, and a security review of the device flow. Until then, the flow is code-complete but UNVERIFIED against live services.
+
+### 11.1 Basic signup, login and onboarding (user request, 2026-11-28)
+
+- `POST /api/v1/auth/signup` creates an account, an initial workspace with an owner membership and an opaque session in one transaction; Argon2id hashing and the existing cookie/CSRF design are unchanged. Invitation acceptance still works for joining additional workspaces.
+- The signup page calls this endpoint when no invitation token is present, and both signup and login route to `/onboarding/user`; the user-level onboarding page then links to project setup. This adds direct self-registration to the ratified D-014 invitation-only identity model and should be explicitly ratified as a decision update.
+- `001_onboarding.sql` is applied to the configured PostgreSQL/Neon database: `schema_migrations` contains the migration and all 15 domain tables exist. A temporary test account exercised signup → `/auth/me` → login → logout against that database and was removed afterwards; no live Flagsmith or OAuth call was made.
+- Database primary keys are genuine UUIDs. The previous base64url row IDs were rejected by the `uuid` columns, so `newId()` now generates all row IDs; opaque tokens still use `randomToken()`.

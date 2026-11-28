@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthProvider.js';
+import { getStartedHref } from '../auth/getStartedHref.js';
 import { LINKS } from '../data.js';
 import { ThemeToggle } from './ThemeToggle.js';
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const { status } = useAuth();
 
   useEffect(() => {
     const update = (): void => setScrolled(window.scrollY > 28);
@@ -59,7 +62,7 @@ export function Navbar() {
           GitHub
         </a>
         <ThemeToggle />
-        <Link className="nav-cta" to="/onboarding/user" onClick={() => setOpen(false)}>
+        <Link className="nav-cta" to={getStartedHref(status)} onClick={() => setOpen(false)}>
           Get Started <span aria-hidden="true">↗</span>
         </Link>
       </nav>

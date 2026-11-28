@@ -81,6 +81,32 @@ npm run flagdoctor -- analyze --env production
 
 The `FLAGSMITH_TOKEN` environment variable is required for `scan`; `init` never writes it to `flagdoctor.yaml`. Exit codes: `0` clean completed scan with warning/info only, `1` confirmed errors in a completed scan, `2` configuration/credential/API failure or incomplete (`partial`) source analysis. See `docs/MANUAL_SMOKE_TEST.md` for an optional real-account check.
 
+### CLI, API and dashboard stay in sync
+
+Run the API (`npm run api:migrate`, then `npm run api:dev`) and the web app (`npm run web:dev`), then:
+
+```bash
+npm run flagdoctor -- login                  # approve this device in the browser (project-scoped credential)
+npm run flagdoctor -- init                   # prefills flagdoctor.yaml from the project and saves its environment aliases
+npm run flagdoctor -- scan --env production  # report is uploaded; the dashboard shows it
+npm run flagdoctor -- graph --env production # flag dependency map is uploaded too
+npm run flagdoctor -- analyze --env production
+npm run flagdoctor -- scan --env production --no-sync   # skip the upload
+```
+
+- **Sync is best effort.** A failed upload is reported on stderr and never changes the exit code or stdout (so `--format json` pipes stay valid). Without `flagdoctor login` nothing is uploaded.
+- **Terminal UI.** In an interactive terminal the CLI renders with Ink: spinners, coloured finding and dependency-tree screens, the login code screen. In CI, pipes, `--ci`, `--format json` and tests it prints the same plain text as before. The guided `init` prompts are still line-based. `login`, `init` and a bare `flagdoctor` open with a short animated welcome screen (set `FLAGDOCTOR_NO_SPLASH=1` to turn it off); it never plays in CI, pipes or `--format json`.
+- **AI analysis (Qwen on Groq).** Set `GROQ_API_KEY` (and optionally `GROQ_MODEL`, default `qwen/qwen3.8-27b`) in `.env`. `flagdoctor analyze --env <name>` sends the scan's findings and flag dependency map (no source code, snippets or tokens) to the model and prints its review; the web app's **Analyze with AI** button (scan results and FlagRadar pages) does the same from the server, which is the only place the key is read. Either way the result is stored as a new `analyze` scan with a summary and `FDLLM` findings. AI findings are low-confidence hints: they are capped at `warning` and can never change the exit code.
+- **What is stored.** Each upload is one row in `scans` (summary columns plus the full report as JSONB: findings, diagnostics and the flag dependency map). Tokens and source snippets are never included.
+- **Web pages read the API.** Dashboard, Scan History, Scan Results (with delete), FlagRadar (the flag dependency graph and list; `/dependencies` redirects there), Environment Comparison, Repositories and Settings load from the active project. New Scan can import a report file or run a scan on the server against a saved local codebase (`FLAGDOCTOR_SCAN_ROOT` bounds which directories the API may read; the Flagsmith token stays server-side).
+
+| Who | Endpoint |
+| --- | --- |
+| CLI (bearer) | `POST /api/v1/cli/scans`, `GET`/`PUT /api/v1/cli/project-config` |
+| Web (session + CSRF) | `GET /api/v1/workspaces/:w/projects/:p/scans`, `GET`/`DELETE .../scans/:id`, `POST .../scans/import`, `POST .../scans/run`, `GET .../dependencies`, `DELETE .../codebases/:id` |
+
+Optional variables: `FLAGDOCTOR_API_URL` (default `http://localhost:3001`) and `FLAGDOCTOR_WEB_URL` (default `http://localhost:5173`, used for the dashboard link printed after a sync).
+
 ### Guided setup (Windows)
 
 `setup.bat` installs all workspace dependencies, creates a blank `.env` from `.env.example` (if absent), then runs the guided `init` wizard. `run.bat` builds every package and starts the CLI; pass arguments through, e.g. `run.bat scan --env development`.

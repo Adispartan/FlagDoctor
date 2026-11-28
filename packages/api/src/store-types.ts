@@ -128,6 +128,35 @@ export interface CliToken {
   readonly revokedAt: string | null;
 }
 
+export type ScanKind = 'scan' | 'graph' | 'analyze';
+export type ScanSource = 'cli' | 'web';
+
+/** Row-level summary of a stored scan; safe to list without loading the report. */
+export interface ScanSummaryRecord {
+  readonly id: string;
+  readonly projectId: string;
+  readonly createdBy: string | null;
+  readonly kind: ScanKind;
+  readonly source: ScanSource;
+  readonly environment: string;
+  readonly status: 'completed' | 'partial' | 'failed';
+  readonly repository: string | null;
+  readonly commit: string | null;
+  readonly flagCount: number;
+  readonly errors: number;
+  readonly warnings: number;
+  readonly info: number;
+  readonly total: number;
+  readonly scannedFiles: number;
+  readonly skippedFiles: number;
+  readonly createdAt: string;
+}
+
+export interface ScanRecord extends ScanSummaryRecord {
+  /** A validated ScanReport (see @flagdoctor/shared-types). */
+  readonly report: unknown;
+}
+
 export interface AuditEvent {
   readonly id: string;
   readonly workspaceId: string;
@@ -150,6 +179,8 @@ export interface NewAuditEvent {
 
 export interface Store {
   createUser(user: User): Promise<User>;
+  /** Signup: create the user and their first workspace/owner membership atomically. */
+  createUserWithWorkspace(user: User, workspace: Workspace): Promise<void>;
   findUserByEmail(email: string): Promise<User | null>;
   findUserById(id: string): Promise<User | null>;
 
@@ -203,7 +234,36 @@ export interface Store {
 
   createCodebase(codebase: Codebase): Promise<void>;
   listCodebases(projectId: string): Promise<Codebase[]>;
+  deleteCodebase(projectId: string, codebaseId: string): Promise<boolean>;
+
+  createScan(scan: ScanRecord): Promise<void>;
+  listScans(projectId: string, limit?: number): Promise<ScanSummaryRecord[]>;
+  findScan(projectId: string, scanId: string): Promise<ScanRecord | null>;
+  deleteScan(projectId: string, scanId: string): Promise<boolean>;
 
   createAuditEvent(event: NewAuditEvent): Promise<void>;
   listAuditEvents(workspaceId: string): Promise<AuditEvent[]>;
+}
+
+/** Drops the heavy report payload from a stored scan. */
+export function toScanSummary(scan: ScanRecord): ScanSummaryRecord {
+  return {
+    id: scan.id,
+    projectId: scan.projectId,
+    createdBy: scan.createdBy,
+    kind: scan.kind,
+    source: scan.source,
+    environment: scan.environment,
+    status: scan.status,
+    repository: scan.repository,
+    commit: scan.commit,
+    flagCount: scan.flagCount,
+    errors: scan.errors,
+    warnings: scan.warnings,
+    info: scan.info,
+    total: scan.total,
+    scannedFiles: scan.scannedFiles,
+    skippedFiles: scan.skippedFiles,
+    createdAt: scan.createdAt,
+  };
 }

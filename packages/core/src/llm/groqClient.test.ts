@@ -8,6 +8,7 @@ const context: AnalysisContext = {
   environment: 'Production',
   repository: null,
   scanStatus: 'completed',
+  coverage: { scannedFiles: 4, skippedFiles: 0, diagnostics: 0 },
   flags: [
     {
       flagName: 'legacy_banner',
@@ -16,6 +17,7 @@ const context: AnalysisContext = {
       classes: [],
       functions: ['renderBanner'],
       siteCount: 3,
+      sites: [],
       exampleCallers: [{ className: null, functionName: 'handleRequest', layer: 'controller' }],
       exampleCallees: [],
       exampleFlow: [],
