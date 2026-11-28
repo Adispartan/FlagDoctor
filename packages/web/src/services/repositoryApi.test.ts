@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveActiveProject } from './activeProject.js';
-import { api } from './apiClient.js';
+import { api, ApiError } from './apiClient.js';
 import { addRemoteCodebases, loadRemoteRepositories } from './repositoryApi.js';
 
 vi.mock('./activeProject.js', () => ({ resolveActiveProject: vi.fn() }));
 vi.mock('./scanApi.js', () => ({ loadScans: vi.fn().mockResolvedValue([]) }));
 vi.mock('./apiClient.js', () => ({
+  ApiError: class ApiError extends Error {
+    constructor(
+      readonly status: number,
+      readonly code: string,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
   api: {
     summary: vi.fn(),
     repositories: vi.fn(),
@@ -78,5 +87,14 @@ describe('remote repository service', () => {
       ],
       [],
     );
+  });
+
+  it('propagates an expired session so callers can redirect to login', async () => {
+    vi.mocked(api.summary).mockResolvedValue({
+      oauth: [{ provider: 'github', providerAccountId: '1', revoked: false }],
+    } as never);
+    vi.mocked(api.repositories).mockRejectedValueOnce(new ApiError(401, 'unauthorized', 'expired'));
+
+    await expect(loadRemoteRepositories()).rejects.toBeInstanceOf(ApiError);
   });
 });

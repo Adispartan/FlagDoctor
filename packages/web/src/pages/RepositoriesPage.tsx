@@ -1,113 +1,193 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  CodeBlock,
-  EmptyState,
-  ErrorState,
-  LoadingSkeleton,
-  PageHeader,
-  StatusBadge,
-} from '../components/app/ui.js';
-import { WORKFLOW_COMMANDS } from '../data.js';
-import { ApiError } from '../services/apiClient.js';
+  AddRepositoryDrawer,
+  RepositoryDetailsDrawer,
+  RepositoryFilters,
+  RepositoryHeader,
+  RepositoryList,
+  RepositoryMetrics,
+} from '../components/repositories/index.js';
+import { useReducedMotion } from '../hooks/useReducedMotion.js';
+import { ApiError, api, type SummaryDto } from '../services/apiClient.js';
+import { resolveActiveProject } from '../services/activeProject.js';
 import {
   addLocalCodebase,
   addRemoteCodebases,
   loadRemoteRepositories,
   loadRepositoryViews,
   removeCodebase,
+  type OAuthProviderName,
   type RemoteProviderRepositories,
 } from '../services/repositoryApi.js';
 import type { RepositoryView } from '../services/repositoryService.js';
+import '../components/repositories/repositories.css';
 
-function time(iso: string | null): string {
-  if (!iso) return 'Never scanned';
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
+interface Notice {
+  readonly tone: 'success' | 'error';
+  readonly message: string;
+}
+
+function messageOf(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function RepositorySkeleton() {
+  return (
+    <div className="repo-skeleton" role="status" aria-label="Loading repositories">
+      <div className="repo-skeleton-block">
+        <div className="repo-skeleton-line title" />
+        <div className="repo-skeleton-metrics">
+          {[0, 1, 2, 3].map((item) => (
+            <div key={item}>
+              <div className="repo-skeleton-line" />
+              <div className="repo-skeleton-line title" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="repo-skeleton-block">
+        <div className="repo-skeleton-line" />
+        {[0, 1, 2, 3].map((item) => (
+          <div className="repo-skeleton-row" key={item} />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function RepositoriesPage() {
+  const navigate = useNavigate();
+  const reducedMotion = useReducedMotion();
   const [repositories, setRepositories] = useState<RepositoryView[] | null>(null);
+  const [summary, setSummary] = useState<SummaryDto | null>(null);
+  const [projectName, setProjectName] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [language, setLanguage] = useState('all');
   const [sort, setSort] = useState('recent');
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const navigate = useNavigate();
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState({ path: '' });
-  const [formError, setFormError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<RepositoryView | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [tab, setTab] = useState<'remote' | 'local'>('remote');
-  const [remoteGroups, setRemoteGroups] = useState<RemoteProviderRepositories[] | null>(null);
-  const [remoteQuery, setRemoteQuery] = useState('');
-  const [selectedRepos, setSelectedRepos] = useState<string[]>([]);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [groups, setGroups] = useState<RemoteProviderRepositories[] | null>(null);
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [selected, setSelected] = useState<RepositoryView | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removalError, setRemovalError] = useState<string | null>(null);
+
+  const onAuthFailure = (): void => {
+    navigate('/login');
+  };
+
+  const loadSummary = async (): Promise<SummaryDto | null> => {
+    const active = await resolveActiveProject();
+    if (!active) {
+      setProjectName(null);
+      return null;
+    }
+    setProjectName(active.projectName || null);
+    return api.summary(active.workspaceId, active.projectId);
+  };
+
   const refresh = (): void => {
     setLoadError(null);
-    loadRepositoryViews()
-      .then(setRepositories)
+    Promise.all([loadRepositoryViews(), loadSummary()])
+      .then(([views, loadedSummary]) => {
+        setRepositories(views);
+        setSummary(loadedSummary);
+      })
       .catch((caught: unknown) => {
-        if (caught instanceof ApiError && caught.status === 401) navigate('/login');
-        else
-          setLoadError(caught instanceof Error ? caught.message : 'Could not load repositories.');
-        setRepositories([]);
+        if (caught instanceof ApiError && caught.status === 401) onAuthFailure();
+        else {
+          setLoadError(messageOf(caught, 'Could not load repositories.'));
+          setRepositories([]);
+        }
       });
   };
+
   useEffect(refresh, []);
 
-  const openDrawer = (): void => {
-    setDrawerOpen(true);
-    setTab('remote');
-    setRemoteGroups(null);
-    setRemoteQuery('');
-    setSelectedRepos([]);
+  useEffect(() => {
+    if (!addOpen && !selected) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setAddOpen(false);
+      setSelected(null);
+      setConfirming(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [addOpen, selected]);
+
+  const openAdd = (): void => {
+    setNotice(null);
+    setAddOpen(true);
+    setGroups(null);
     setRemoteError(null);
-    setFormError(null);
-    loadRemoteRepositories()
-      .then(setRemoteGroups)
+    loadSummary()
+      .then(setSummary)
       .catch((caught: unknown) => {
-        if (caught instanceof ApiError && caught.status === 401) navigate('/login');
-        else
-          setRemoteError(
-            caught instanceof Error ? caught.message : 'Could not load connected repositories.',
-          );
-        setRemoteGroups([]);
+        if (caught instanceof ApiError && caught.status === 401) onAuthFailure();
+        else setRemoteError(messageOf(caught, 'Could not load connection status.'));
+      });
+    loadRemoteRepositories()
+      .then(setGroups)
+      .catch((caught: unknown) => {
+        if (caught instanceof ApiError && caught.status === 401) onAuthFailure();
+        else {
+          setRemoteError(messageOf(caught, 'Could not load connected repositories.'));
+          setGroups([]);
+        }
       });
   };
 
-  const toggleRepo = (key: string): void => {
-    setSelectedRepos((current) =>
-      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
-    );
-  };
-
-  const onAddRemote = (): void => {
-    const chosen = (remoteGroups ?? []).flatMap((group) =>
-      group.repositories
-        .filter((repository) => selectedRepos.includes(`${group.provider}:${repository.id}`))
-        .map((repository) => ({ ...repository, provider: group.provider })),
-    );
-    if (chosen.length === 0) return;
+  const onAddRemote = (
+    chosen: Array<{ id: string; fullName: string; provider: OAuthProviderName }>,
+  ): void => {
     setSaving(true);
     setRemoteError(null);
     addRemoteCodebases(chosen)
       .then(() => {
-        setDrawerOpen(false);
+        setAddOpen(false);
+        setNotice({
+          tone: 'success',
+          message: `Added ${chosen.length} ${chosen.length === 1 ? 'repository' : 'repositories'} to this project.`,
+        });
         refresh();
       })
       .catch((caught: unknown) =>
-        setRemoteError(
-          caught instanceof Error ? caught.message : 'Could not add the selected repositories.',
-        ),
+        setRemoteError(messageOf(caught, 'Could not add the selected repositories.')),
       )
       .finally(() => setSaving(false));
+  };
+
+  const onAddLocal = async (path: string): Promise<void> => {
+    await addLocalCodebase(path);
+    setAddOpen(false);
+    setNotice({ tone: 'success', message: `Registered local directory: ${path}` });
+    refresh();
+  };
+
+  const onRemove = (): void => {
+    if (!selected || selected.origin !== 'registration') return;
+    setRemoving(true);
+    setRemovalError(null);
+    removeCodebase(selected.id)
+      .then(() => {
+        setSelected(null);
+        setConfirming(false);
+        setNotice({ tone: 'success', message: `Removed ${selected.name} from this project.` });
+        refresh();
+      })
+      .catch((caught: unknown) =>
+        setRemovalError(messageOf(caught, 'Could not remove this codebase.')),
+      )
+      .finally(() => setRemoving(false));
   };
 
   const languages = useMemo(
@@ -133,430 +213,117 @@ export function RepositoriesPage() {
     );
   }, [repositories, query, status, language, sort]);
 
-  const onSubmit = (event: FormEvent): void => {
-    event.preventDefault();
-    addLocalCodebase(form.path)
-      .then(() => {
-        setForm({ path: '' });
-        setFormError(null);
-        setDrawerOpen(false);
-        refresh();
-      })
-      .catch((caught: unknown) =>
-        setFormError(caught instanceof Error ? caught.message : 'Could not save the codebase.'),
-      );
+  const clearFilters = (): void => {
+    setQuery('');
+    setStatus('all');
+    setLanguage('all');
+    setSort('recent');
   };
 
-  const onRemove = (): void => {
-    if (!selected || selected.origin !== 'registration') return;
-    removeCodebase(selected.id)
-      .then(() => {
-        setSelected(null);
-        setConfirming(false);
-        refresh();
-      })
-      .catch((caught: unknown) =>
-        setLoadError(caught instanceof Error ? caught.message : 'Could not remove the codebase.'),
-      );
-  };
-
-  const header = (
-    <PageHeader
-      eyebrow="WORKSPACE / REPOSITORIES"
-      title="Repositories"
-      description="Codebases saved on your project (onboarding, flagdoctor init, or added here), with their scan activity."
-      actions={
-        <button type="button" className="button button-primary" onClick={openDrawer}>
-          Add Repository <span aria-hidden="true">+</span>
-        </button>
-      }
-    />
-  );
-
-  if (repositories === null) {
-    return (
-      <>
-        {header}
-        <LoadingSkeleton rows={5} />
-      </>
-    );
-  }
+  const className = `repo-page${reducedMotion ? ' repo-no-motion' : ''}`;
+  const environment = summary?.flagsmith?.environments[0]?.alias ?? null;
 
   return (
-    <>
-      {header}
-      {loadError && <ErrorState message={loadError} onRetry={refresh} />}
-      <section className="metric-grid" aria-label="Repository summary">
-        <div className="metric-card">
-          <p>REPOSITORIES</p>
-          <strong>{repositories.length}</strong>
-          <small>Saved on the project or seen in reports</small>
-        </div>
-        <div className="metric-card">
-          <p>WITH SCAN ACTIVITY</p>
-          <strong>{repositories.filter((repo) => repo.lastScanAt).length}</strong>
-          <small>From synced reports</small>
-        </div>
-        <div className="metric-card">
-          <p>WITH FINDINGS</p>
-          <strong>{repositories.filter((repo) => repo.findings > 0).length}</strong>
-          <small>Derived from report totals</small>
-        </div>
-        <div className="metric-card">
-          <p>NEEDS ATTENTION</p>
-          <strong>
-            {
-              repositories.filter((repo) => repo.latestStatus !== 'completed' && repo.lastScanAt)
-                .length
-            }
-          </strong>
-          <small>Partial or failed latest scan</small>
-        </div>
-      </section>
+    <div className={className}>
+      <RepositoryHeader projectName={projectName} environment={environment} onAdd={openAdd} />
 
-      <section className="app-panel">
-        <div className="filter-bar">
-          <label>
-            Search
-            <input
-              type="search"
-              value={query}
-              placeholder="Name or path"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <label>
-            Status
-            <select value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="all">All statuses</option>
-              {['completed', 'partial', 'failed', 'none'].map((value) => (
-                <option value={value} key={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Language
-            <select value={language} onChange={(event) => setLanguage(event.target.value)}>
-              <option value="all">All languages</option>
-              {languages.map((value) => (
-                <option value={value} key={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Sort
-            <select value={sort} onChange={(event) => setSort(event.target.value)}>
-              <option value="recent">Recently scanned</option>
-              <option value="name">Alphabetical</option>
-            </select>
-          </label>
+      {notice && (
+        <div
+          className={`repo-notice${notice.tone === 'error' ? ' repo-notice-error' : ''}`}
+          role="status"
+        >
+          <span>{notice.message}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss message">
+            ×
+          </button>
         </div>
+      )}
 
-        {repositories.length === 0 ? (
-          <EmptyState
-            title="Your codebases belong here."
-            description="Add repositories from a connected GitHub/GitLab account, or a local directory for the server to scan."
-            actions={
-              <button type="button" className="button button-primary" onClick={openDrawer}>
-                Add Repository
-              </button>
-            }
+      {loadError && (
+        <section className="repo-section repo-error-state">
+          <h2>Couldn't load your repositories</h2>
+          <p>The API did not respond as expected. Check your connection and try again.</p>
+          <button type="button" className="button button-primary" onClick={refresh}>
+            Retry
+          </button>
+        </section>
+      )}
+
+      {repositories === null ? (
+        <RepositorySkeleton />
+      ) : repositories.length === 0 ? (
+        <section className="repo-section repo-empty">
+          <div className="repo-empty-glyph" aria-hidden="true" />
+          <h2>Connect your first codebase</h2>
+          <p>
+            Add repositories from a connected GitHub or GitLab account, or register a local
+            directory the API is allowed to scan. Nothing here is seeded — every entry comes from a
+            real connection or report.
+          </p>
+          <button type="button" className="button button-primary" onClick={openAdd}>
+            Add Repository <span aria-hidden="true">+</span>
+          </button>
+        </section>
+      ) : (
+        <>
+          <RepositoryMetrics repositories={repositories} />
+          <RepositoryFilters
+            query={query}
+            status={status}
+            language={language}
+            sort={sort}
+            languages={languages}
+            matchCount={filtered.length}
+            totalCount={repositories.length}
+            onQuery={setQuery}
+            onStatus={setStatus}
+            onLanguage={setLanguage}
+            onSort={setSort}
+            onClear={clearFilters}
           />
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            title="No matching repositories"
-            description="Try different filters or clear the search."
-          />
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Repository</th>
-                  <th>Source</th>
-                  <th>Languages</th>
-                  <th>Last scan</th>
-                  <th>Status</th>
-                  <th>Findings</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((repo) => (
-                  <tr key={repo.id}>
-                    <td data-label="REPOSITORY">
-                      <button
-                        type="button"
-                        className="table-link"
-                        onClick={() => setSelected(repo)}
-                      >
-                        {repo.name}
-                      </button>
-                    </td>
-                    <td data-label="SOURCE">{repo.path}</td>
-                    <td data-label="LANGUAGES">{repo.languages.join(', ') || 'n/a'}</td>
-                    <td data-label="LAST SCAN">{time(repo.lastScanAt)}</td>
-                    <td data-label="STATUS">
-                      {repo.latestStatus ? (
-                        <StatusBadge status={repo.latestStatus} />
-                      ) : (
-                        <span className="panel-meta">NOT SCANNED</span>
-                      )}
-                    </td>
-                    <td data-label="FINDINGS">{repo.findings}</td>
-                    <td data-label="">
-                      <Link to="/scans/new">New scan →</Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="app-panel">
-        <div className="panel-head">
-          <h2>Local CLI workflow</h2>
-          <span className="panel-meta">Synced with the API</span>
-        </div>
-        <p className="panel-copy">
-          Codebases are stored with your project. After <code>flagdoctor login</code>, every scan,
-          graph and analyze run from your terminal is uploaded and appears here automatically.
-        </p>
-        <CodeBlock code={WORKFLOW_COMMANDS.slice(0, 2).join('\n')} label="CLI" />
-      </section>
-
-      {drawerOpen && (
-        <div className="modal-backdrop" onClick={() => setDrawerOpen(false)} role="presentation">
-          <aside className="side-drawer" onClick={(event) => event.stopPropagation()}>
-            <div className="panel-head">
-              <h2>Add Repository</h2>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Close"
-              >
-                ×
+          {filtered.length === 0 ? (
+            <section className="repo-section repo-empty">
+              <h2>No repositories match these filters</h2>
+              <p>Adjust the search or clear the filters to see all connected codebases.</p>
+              <button type="button" className="button button-ghost" onClick={clearFilters}>
+                Clear filters
               </button>
-            </div>
+            </section>
+          ) : (
+            <RepositoryList repositories={filtered} onSelect={setSelected} />
+          )}
+        </>
+      )}
 
-            <div className="drawer-actions">
-              <button
-                type="button"
-                className={tab === 'remote' ? 'button button-primary' : 'button button-ghost'}
-                onClick={() => setTab('remote')}
-              >
-                Connected accounts
-              </button>
-              <button
-                type="button"
-                className={tab === 'local' ? 'button button-primary' : 'button button-ghost'}
-                onClick={() => setTab('local')}
-              >
-                Local directory
-              </button>
-            </div>
-
-            {remoteError && <ErrorState message={remoteError} />}
-
-            {tab === 'remote' ? (
-              remoteGroups === null ? (
-                <LoadingSkeleton rows={3} />
-              ) : remoteGroups.length === 0 ? (
-                <EmptyState
-                  title="No connected code hosting account"
-                  description="Connect GitHub or GitLab in project onboarding, then come back to pick repositories."
-                  actions={
-                    <Link
-                      className="button button-ghost"
-                      to="/onboarding/project"
-                      onClick={() => setDrawerOpen(false)}
-                    >
-                      Connect an account
-                    </Link>
-                  }
-                />
-              ) : (
-                <>
-                  <label>
-                    Search repositories
-                    <input
-                      type="search"
-                      value={remoteQuery}
-                      placeholder="owner/name"
-                      onChange={(event) => setRemoteQuery(event.target.value)}
-                    />
-                  </label>
-                  {remoteGroups.map((group) => {
-                    const needle = remoteQuery.trim().toLowerCase();
-                    const rows = group.repositories.filter((repository) =>
-                      repository.fullName.toLowerCase().includes(needle),
-                    );
-                    return (
-                      <section key={group.provider} className="form-step">
-                        <div className="panel-head">
-                          <h3>{group.provider === 'github' ? 'GitHub' : 'GitLab'}</h3>
-                          <span className="panel-meta">{rows.length} REPOS</span>
-                        </div>
-                        {group.error && <ErrorState message={group.error} />}
-                        {rows.length === 0 ? (
-                          <p className="form-hint">No matching repositories.</p>
-                        ) : (
-                          rows.map((repository) => {
-                            const key = `${group.provider}:${repository.id}`;
-                            const added = (repositories ?? []).some((repo) =>
-                              repo.path.includes(repository.fullName),
-                            );
-                            return (
-                              <label className="detail-line" key={key}>
-                                <input
-                                  type="checkbox"
-                                  checked={selectedRepos.includes(key)}
-                                  disabled={added}
-                                  onChange={() => toggleRepo(key)}
-                                />
-                                <strong>{repository.fullName}</strong>
-                                {added && <span className="panel-meta">ADDED</span>}
-                              </label>
-                            );
-                          })
-                        )}
-                      </section>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    className="button button-primary"
-                    disabled={saving || selectedRepos.length === 0}
-                    onClick={onAddRemote}
-                  >
-                    {saving ? 'Adding…' : `Add selected (${selectedRepos.length})`}
-                  </button>
-                  <p className="form-hint">
-                    Selected repositories are saved as codebases; scans clone them with the stored
-                    OAuth token, which never reaches the browser.
-                  </p>
-                </>
-              )
-            ) : (
-              <form className="app-form" onSubmit={onSubmit}>
-                <label>
-                  Source directory
-                  <input
-                    value={form.path}
-                    placeholder="repos/my-app"
-                    onChange={(event) => setForm({ path: event.target.value })}
-                  />
-                  <small>
-                    Relative to the directory the API is allowed to scan (FLAGDOCTOR_SCAN_ROOT).
-                  </small>
-                </label>
-                {formError && (
-                  <p className="field-error" role="alert">
-                    {formError}
-                  </p>
-                )}
-                <button type="submit" className="button button-primary">
-                  Save codebase
-                </button>
-              </form>
-            )}
-          </aside>
-        </div>
+      {addOpen && (
+        <AddRepositoryDrawer
+          summary={summary}
+          repositories={repositories ?? []}
+          groups={groups}
+          loading={groups === null}
+          error={remoteError}
+          saving={saving}
+          onClose={() => setAddOpen(false)}
+          onAddRemote={onAddRemote}
+          onAddLocal={onAddLocal}
+        />
       )}
 
       {selected && (
-        <div
-          className="modal-backdrop"
-          onClick={() => {
+        <RepositoryDetailsDrawer
+          repository={selected}
+          confirming={confirming}
+          removing={removing}
+          removalError={removalError}
+          onClose={() => {
             setSelected(null);
             setConfirming(false);
+            setRemovalError(null);
           }}
-          role="presentation"
-        >
-          <aside className="side-drawer" onClick={(event) => event.stopPropagation()}>
-            <div className="panel-head">
-              <h2>{selected.name}</h2>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => {
-                  setSelected(null);
-                  setConfirming(false);
-                }}
-                aria-label="Close"
-              >
-                ×
-              </button>
-            </div>
-            <div className="detail-line">
-              <span>SOURCE</span>
-              <strong>{selected.path}</strong>
-            </div>
-            <div className="detail-line">
-              <span>FIRST ENV</span>
-              <strong>{selected.environment}</strong>
-            </div>
-            <div className="detail-line">
-              <span>ORIGIN</span>
-              <strong>{selected.origin.toUpperCase()}</strong>
-            </div>
-            <div className="detail-line">
-              <span>FINDINGS</span>
-              <strong>{selected.findings}</strong>
-            </div>
-            <div className="drawer-actions">
-              <Link className="button button-ghost" to="/scans">
-                Scan history
-              </Link>
-              <Link
-                className="button button-ghost"
-                to={`/flag-radar?repo=${encodeURIComponent(selected.name)}`}
-              >
-                FlagRadar
-              </Link>
-              {selected.scanId && (
-                <Link className="button button-primary" to={`/scans/${selected.scanId}`}>
-                  Latest results
-                </Link>
-              )}
-            </div>
-            {selected.origin === 'registration' && (
-              <div className="destructive-zone">
-                {confirming ? (
-                  <>
-                    <p>Remove this codebase from the project? Source files are never touched.</p>
-                    <button type="button" className="button button-ghost" onClick={onRemove}>
-                      Confirm removal
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-ghost"
-                      onClick={() => setConfirming(false)}
-                    >
-                      Cancel
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="button button-ghost"
-                    onClick={() => setConfirming(true)}
-                  >
-                    Remove codebase
-                  </button>
-                )}
-              </div>
-            )}
-          </aside>
-        </div>
+          onConfirmChange={setConfirming}
+          onRemove={onRemove}
+        />
       )}
-    </>
+    </div>
   );
 }

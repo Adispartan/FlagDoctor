@@ -1,5 +1,5 @@
 import { resolveActiveProject } from './activeProject.js';
-import { api } from './apiClient.js';
+import { api, ApiError } from './apiClient.js';
 import {
   deriveRepositoryViews,
   type RepositoryRegistration,
@@ -70,6 +70,7 @@ export async function loadRemoteRepositories(): Promise<RemoteProviderRepositori
         const result = await api.repositories(active.workspaceId, active.projectId, provider);
         return { provider, repositories: result.repositories, error: null };
       } catch (caught) {
+        if (caught instanceof ApiError && caught.status === 401) throw caught;
         return {
           provider,
           repositories: [],

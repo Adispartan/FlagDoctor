@@ -1,206 +1,114 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CodeBlock,
-  EmptyState,
-  ErrorState,
-  LoadingSkeleton,
-  PageHeader,
-  SeverityBadge,
-  StatusBadge,
-} from '../components/app/ui.js';
-import { WORKFLOW_COMMANDS } from '../data.js';
+  DashboardHeader,
+  FindingsBreakdown,
+  OverviewMetrics,
+  RecentScans,
+  WorkflowGuide,
+} from '../components/dashboard/index.js';
+import { useReducedMotion } from '../hooks/useReducedMotion.js';
 import { useScans } from '../hooks/useScans.js';
-import type { StoredScan } from '../services/scanService.js';
+import { resolveActiveProject, type ActiveProject } from '../services/activeProject.js';
+import '../components/dashboard/dashboard.css';
 
-function ruleCounts(scans: StoredScan[]): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const scan of scans) {
-    for (const finding of scan.report.findings) {
-      counts[finding.ruleId] = (counts[finding.ruleId] ?? 0) + 1;
-    }
-  }
-  return counts;
+function DashboardSkeleton() {
+  return (
+    <div className="dash-skeleton" role="status" aria-label="Loading dashboard">
+      <div className="dash-skeleton-block">
+        <div className="dash-skeleton-line title" />
+        <div className="dash-skeleton-line short" />
+        <div className="dash-skeleton-metrics">
+          {[0, 1, 2, 3].map((item) => (
+            <div key={item}>
+              <div className="dash-skeleton-line" />
+              <div className="dash-skeleton-line title" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="dash-skeleton-block">
+        <div className="dash-skeleton-line" />
+        {[0, 1, 2, 3].map((item) => (
+          <div className="dash-skeleton-row" key={item} />
+        ))}
+      </div>
+    </div>
+  );
 }
 
-function formatTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
+function DashboardError({ onRetry }: { readonly onRetry: () => void }) {
+  return (
+    <section className="dash-section dash-error">
+      <h2>We couldn't load your scan reports</h2>
+      <p>The API did not respond as expected. Check your connection and try again.</p>
+      <button type="button" className="button button-primary" onClick={onRetry}>
+        Retry
+      </button>
+    </section>
+  );
+}
+
+function EmptyDashboard() {
+  return (
+    <>
+      <section className="dash-section dash-empty">
+        <div className="dash-empty-glyph" aria-hidden="true" />
+        <h2>No scans in this project yet</h2>
+        <p>
+          Run a real FlagDoctor scan, then sync or import its JSON report. Nothing is seeded — every
+          number on this dashboard comes from your own reports.
+        </p>
+        <Link className="button button-primary" to="/scans/new">
+          Set up a scan <span aria-hidden="true">→</span>
+        </Link>
+      </section>
+      <WorkflowGuide />
+    </>
+  );
 }
 
 export function DashboardPage() {
   const { scans, error, reload } = useScans();
+  const [project, setProject] = useState<ActiveProject | null>(null);
+  const reducedMotion = useReducedMotion();
 
-  const header = (
-    <PageHeader
-      eyebrow="WORKSPACE / OVERVIEW"
-      title="Dashboard"
-      description="Scan reports for your project, synced from the CLI (flagdoctor scan / graph / analyze) or run from this app."
-      actions={
-        <Link className="button button-primary" to="/scans/new">
-          New Scan <span aria-hidden="true">→</span>
-        </Link>
-      }
-    />
-  );
+  useEffect(() => {
+    let active = true;
+    resolveActiveProject()
+      .then((loaded) => {
+        if (active) setProject(loaded);
+      })
+      .catch(() => {
+        if (active) setProject(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  if (error) {
-    return (
-      <>
-        {header}
-        <ErrorState message={error} onRetry={reload} />
-      </>
-    );
-  }
-  if (scans === null) {
-    return (
-      <>
-        {header}
-        <LoadingSkeleton rows={5} />
-      </>
-    );
-  }
-  if (scans.length === 0) {
-    return (
-      <>
-        {header}
-        <EmptyState
-          title="No scan reports yet"
-          description="Run a real scan with the CLI, then import its JSON report here to inspect findings. This workspace never fabricates scan data."
-          actions={
-            <>
-              <Link className="button button-primary" to="/scans/new">
-                Set up a scan
-              </Link>
-              <Link className="button button-ghost" to="/scans">
-                View scan history
-              </Link>
-            </>
-          }
-        />
-        <CodeBlock code={WORKFLOW_COMMANDS.join('\n')} label="CLI WORKFLOW" />
-      </>
-    );
-  }
-
-  const latest = scans[0]!;
-  const counts = ruleCounts(scans);
-  const total = (rule: string): number => counts[rule] ?? 0;
+  const latest = scans?.[0] ?? null;
+  const environment = latest?.report.environment ?? null;
+  const className = `dash-page${reducedMotion ? ' dash-no-motion' : ''}`;
 
   return (
-    <>
-      {header}
-      <section className="metric-grid" aria-label="Scan summary">
-        <div className="metric-card">
-          <p>IMPORTED REPORTS</p>
-          <strong>{scans.length}</strong>
-          <small>Real JSON reports in this browser</small>
-        </div>
-        <div className="metric-card">
-          <p>LATEST STATUS</p>
-          <StatusBadge status={latest.report.status} />
-          <small>Imported {formatTime(latest.importedAt)}</small>
-        </div>
-        <div className="metric-card">
-          <p>LATEST FINDINGS</p>
-          <div className="metric-badges">
-            <SeverityBadge severity="error" />
-            <span>{latest.report.summary.errors}</span>
-            <SeverityBadge severity="warning" />
-            <span>{latest.report.summary.warnings}</span>
-            <SeverityBadge severity="info" />
-            <span>{latest.report.summary.info}</span>
-          </div>
-        </div>
-        <div className="metric-card">
-          <p>FILES SCANNED (LATEST)</p>
-          <strong>{latest.report.summary.scannedFiles}</strong>
-          <small>{latest.report.summary.skippedFiles} skipped</small>
-        </div>
-      </section>
+    <div className={className}>
+      <DashboardHeader projectName={project?.projectName ?? null} environment={environment} />
 
-      <section className="app-panel">
-        <div className="panel-head">
-          <h2>Recent scans</h2>
-          <Link to="/scans" className="panel-link">
-            All history →
-          </Link>
-        </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Imported</th>
-                <th>Project / environment</th>
-                <th>Status</th>
-                <th>Findings</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {scans.slice(0, 8).map((scan) => (
-                <tr key={scan.id}>
-                  <td data-label="IMPORTED">{formatTime(scan.importedAt)}</td>
-                  <td data-label="PROJECT / ENV">
-                    {scan.report.project?.name ?? 'n/a'} / {scan.report.environment}
-                  </td>
-                  <td data-label="STATUS">
-                    <StatusBadge status={scan.report.status} />
-                  </td>
-                  <td data-label="FINDINGS">{scan.report.summary.total}</td>
-                  <td data-label="">
-                    <Link to={`/scans/${scan.id}`}>Inspect →</Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="app-panel">
-        <div className="panel-head">
-          <h2>Findings breakdown</h2>
-          <span className="panel-meta">Across imported reports</span>
-        </div>
-        <div className="rule-grid">
-          {(['FD001', 'FD002', 'FD004', 'FD006', 'FDLLM'] as const).map((rule) => (
-            <div className="rule-stat" key={rule}>
-              <span>{rule}</span>
-              <strong>{total(rule)}</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="app-panel">
-        <div className="panel-head">
-          <h2>Workflow</h2>
-          <Link to="/scans/new" className="panel-link">
-            Configure a scan →
-          </Link>
-        </div>
-        <div className="workflow-steps">
-          <div>
-            <span>01</span>
-            <strong>Configure</strong>
-            <small>Set repository root, project and environment aliases.</small>
-          </div>
-          <div>
-            <span>02</span>
-            <strong>Scan locally</strong>
-            <small>Run the real CLI against a local source tree.</small>
-          </div>
-          <div>
-            <span>03</span>
-            <strong>Import</strong>
-            <small>Bring the JSON report into this workspace to investigate.</small>
-          </div>
-        </div>
-        <CodeBlock code={WORKFLOW_COMMANDS.join('\n')} label="CLI WORKFLOW" />
-      </section>
-    </>
+      {error ? (
+        <DashboardError onRetry={reload} />
+      ) : scans === null ? (
+        <DashboardSkeleton />
+      ) : scans.length === 0 ? (
+        <EmptyDashboard />
+      ) : (
+        <>
+          <OverviewMetrics scans={scans} />
+          <RecentScans scans={scans} />
+          <FindingsBreakdown scans={scans} />
+          <WorkflowGuide />
+        </>
+      )}
+    </div>
   );
 }
