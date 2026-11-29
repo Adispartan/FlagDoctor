@@ -1,3 +1,5 @@
+import { PlusButton } from '../ui/PlusButton.js';
+
 interface RepositoryHeaderProps {
   readonly projectName: string | null;
   readonly environment: string | null;
@@ -25,7 +27,7 @@ export function RepositoryHeader({ projectName, environment, onAdd }: Repository
           {environment && <small>ENVIRONMENT · {environment}</small>}
         </div>
         <button type="button" className="button button-primary" onClick={onAdd}>
-          Add Repository <span aria-hidden="true">+</span>
+          Add Repository <PlusButton ariaLabel="Add repository" decorative />
         </button>
       </div>
     </header>

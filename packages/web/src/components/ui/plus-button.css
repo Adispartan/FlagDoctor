@@ -1,0 +1,82 @@
+/* Plus button adapted from the supplied Uiverse.io component.
+   Class names are prefixed so they cannot collide with FlagDoctor styles. */
+
+.fd-plus-button {
+  --plus_sideLength: 2.5rem;
+  --plus_topRightTriangleSideLength: 0.9rem;
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid white;
+  width: var(--plus_sideLength);
+  height: var(--plus_sideLength);
+  background-color: #000000;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.fd-plus-button::before {
+  position: absolute;
+  content: '';
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-width: 0 var(--plus_topRightTriangleSideLength) var(--plus_topRightTriangleSideLength) 0;
+  border-style: solid;
+  border-color: transparent white transparent transparent;
+  transition-timing-function: ease-in-out;
+  transition-duration: 0.2s;
+}
+
+.fd-plus-button:hover::before,
+.fd-plus-button:focus-visible::before {
+  --plus_topRightTriangleSideLength: calc(var(--plus_sideLength) * 2);
+}
+
+.fd-plus-button__icon {
+  fill: white;
+  width: calc(var(--plus_sideLength) * 0.7);
+  height: calc(var(--plus_sideLength) * 0.7);
+  z-index: 1;
+  transition-timing-function: ease-in-out;
+  transition-duration: 0.2s;
+}
+
+.fd-plus-button:hover .fd-plus-button__icon,
+.fd-plus-button:focus-visible .fd-plus-button__icon {
+  fill: black;
+  transform: rotate(180deg);
+}
+
+.fd-plus-button:focus-visible {
+  outline: 2px solid var(--accent, #b8ff3d);
+  outline-offset: 2px;
+}
+
+.fd-plus-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.fd-plus-button:disabled::before {
+  --plus_topRightTriangleSideLength: 0.9rem;
+}
+
+.fd-plus-button--decorative {
+  --plus_sideLength: 1.35rem;
+  --plus_topRightTriangleSideLength: 0.5rem;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-plus-button::before,
+  .fd-plus-button__icon {
+    transition: none !important;
+  }
+}

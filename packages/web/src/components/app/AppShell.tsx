@@ -16,6 +16,7 @@ import {
   type SidebarState,
 } from '../../services/sidebarPreference.js';
 import { ThemeToggle } from '../ThemeToggle.js';
+import { PlusButton } from '../ui/PlusButton.js';
 
 const navigation = [
   { to: '/dashboard', label: 'Dashboard', hint: 'Overview', icon: 'grid', group: 'WORKSPACE' },
@@ -110,8 +111,18 @@ const icons: Record<string, ReactNode> = {
   layers: (
     <svg viewBox="0 0 20 20" fill="none">
       <path d="M10 3 17 7 10 11 3 7z" stroke="currentColor" strokeLinejoin="round" />
-      <path d="M3 11 10 15l7-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 15 10 19l7-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M3 11 10 15l7-4"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3 15 10 19l7-4"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   ),
 };
@@ -368,10 +379,7 @@ export function AppShell() {
                   {projectGroups.map((group) => (
                     <optgroup key={group.workspace.id} label={group.workspace.name}>
                       {group.projects.map((project) => (
-                        <option
-                          key={project.id}
-                          value={`${group.workspace.id}:${project.id}`}
-                        >
+                        <option key={project.id} value={`${group.workspace.id}:${project.id}`}>
                           {project.name}
                         </option>
                       ))}
@@ -392,14 +400,11 @@ export function AppShell() {
                     placeholder="New project"
                     aria-label="New project name"
                   />
-                  <button
+                  <PlusButton
                     type="submit"
-                    aria-label="Create project"
-                    title="Create project"
+                    ariaLabel="Create project"
                     disabled={!newProjectName.trim()}
-                  >
-                    +
-                  </button>
+                  />
                 </form>
                 {projectError && (
                   <span className="app-project-error" role="alert">

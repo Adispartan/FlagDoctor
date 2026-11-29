@@ -9,6 +9,7 @@ import {
   RepositoryMetrics,
 } from '../components/repositories/index.js';
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
+import { PlusButton } from '../components/ui/PlusButton.js';
 import { ApiError, api, type SummaryDto } from '../services/apiClient.js';
 import { resolveActiveProject } from '../services/activeProject.js';
 import {
@@ -261,7 +262,7 @@ export function RepositoriesPage() {
             real connection or report.
           </p>
           <button type="button" className="button button-primary" onClick={openAdd}>
-            Add Repository <span aria-hidden="true">+</span>
+            Add Repository <PlusButton ariaLabel="Add repository" decorative />
           </button>
         </section>
       ) : (

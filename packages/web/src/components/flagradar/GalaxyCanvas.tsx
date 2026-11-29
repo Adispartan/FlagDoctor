@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { PlusButton } from '../ui/PlusButton.js';
 import { edgeCurve, nodeRadius, type GalaxyLayout, type GalaxyNode } from './galaxy.js';
 
 interface GalaxyCanvasProps {
@@ -127,9 +128,7 @@ export function GalaxyCanvas({
   return (
     <div className="fr-canvas-wrap" ref={containerRef}>
       <div className="fr-canvas-toolbar">
-        <button type="button" onClick={() => setZoom(zoom + 0.15)} aria-label="Zoom in">
-          +
-        </button>
+        <PlusButton ariaLabel="Zoom in" onClick={() => setZoom(zoom + 0.15)} />
         <button type="button" onClick={() => setZoom(zoom - 0.15)} aria-label="Zoom out">
           −
         </button>
