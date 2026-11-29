@@ -67,7 +67,10 @@ export default function AuthSwitch({
 
         .auth-switch {
           font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          background:
+            radial-gradient(circle at 16% 18%, var(--hero-glow-2), transparent 46%),
+            radial-gradient(circle at 84% 82%, var(--hero-glow-1), transparent 46%),
+            var(--background);
           min-height: 100vh;
           width: 100%;
           display: flex;
@@ -81,9 +84,10 @@ export default function AuthSwitch({
           width: 100%;
           max-width: 900px;
           height: 550px;
-          background: white;
-          border-radius: 20px;
-          box-shadow: 0 25px 50px rgba(0, 0, 0, 0.2);
+          background: var(--surface);
+          border: 1px solid var(--border);
+          border-radius: var(--radius-lg);
+          box-shadow: var(--shadow-lg);
           overflow: hidden;
         }
 
@@ -130,7 +134,7 @@ export default function AuthSwitch({
 
         .auth-switch .title {
           font-size: 2.2rem;
-          color: #444;
+          color: var(--text-primary);
           margin-bottom: 10px;
           font-weight: 700;
         }
@@ -138,7 +142,7 @@ export default function AuthSwitch({
         .auth-switch .input-field {
           max-width: 380px;
           width: 100%;
-          background-color: #f0f0f0;
+          background-color: var(--input-background);
           margin: 10px 0;
           height: 55px;
           border-radius: 55px;
@@ -150,14 +154,14 @@ export default function AuthSwitch({
         }
 
         .auth-switch .input-field:focus-within {
-          background-color: #e8e8e8;
-          box-shadow: 0 0 0 2px #667eea;
+          background-color: var(--surface-elevated);
+          box-shadow: 0 0 0 2px var(--accent);
         }
 
         .auth-switch .input-field svg {
           justify-self: center;
           align-self: center;
-          color: #666;
+          color: var(--text-secondary);
           width: 18px;
           height: 18px;
           transition: 0.5s;
@@ -170,23 +174,23 @@ export default function AuthSwitch({
           line-height: 1;
           font-weight: 500;
           font-size: 1rem;
-          color: #333;
+          color: var(--text-primary);
           width: 100%;
         }
 
         .auth-switch .input-field input::placeholder {
-          color: #aaa;
+          color: var(--text-muted);
           font-weight: 400;
         }
 
         .auth-switch .btn {
           width: 150px;
-          background-color: #667eea;
+          background-color: var(--accent);
           border: none;
           outline: none;
           height: 49px;
           border-radius: 49px;
-          color: #fff;
+          color: var(--on-accent);
           text-transform: uppercase;
           font-weight: 600;
           margin: 10px 0;
@@ -196,9 +200,9 @@ export default function AuthSwitch({
         }
 
         .auth-switch .btn:hover:not(:disabled) {
-          background-color: #5568d3;
+          background-color: var(--accent-hover);
           transform: translateY(-2px);
-          box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+          box-shadow: 0 5px 15px var(--accent-glow);
         }
 
         .auth-switch .btn:disabled {
@@ -209,7 +213,7 @@ export default function AuthSwitch({
         .auth-switch .auth-switch-error {
           max-width: 380px;
           margin: 4px 0 0;
-          color: #b42318;
+          color: var(--danger-text);
           font-size: 0.82rem;
           text-align: center;
         }
@@ -244,7 +248,7 @@ export default function AuthSwitch({
         }
 
         .auth-switch .panel .content {
-          color: #fff;
+          color: var(--text-primary);
           transition: transform 0.75s cubic-bezier(0.4, 0, 0.2, 1) 0.15s;
           transition-delay: 0.6s;
         }
@@ -264,7 +268,8 @@ export default function AuthSwitch({
         .auth-switch .btn.transparent {
           margin: 0;
           background: none;
-          border: 2px solid #fff;
+          border: 2px solid var(--border-strong);
+          color: var(--text-primary);
           width: 130px;
           height: 41px;
           font-weight: 600;
@@ -272,7 +277,7 @@ export default function AuthSwitch({
         }
 
         .auth-switch .btn.transparent:hover:not(:disabled) {
-          background: rgba(255, 255, 255, 0.1);
+          background: var(--surface-hover);
           transform: translateY(-2px);
         }
 
@@ -323,7 +328,7 @@ export default function AuthSwitch({
           top: -10%;
           right: 48%;
           transform: translateY(-50%);
-          background: linear-gradient(-45deg, #667eea 0%, #764ba2 100%);
+          background: linear-gradient(135deg, var(--accent-glow) 0%, var(--hero-glow-1) 100%);
           transition: transform 1.1s cubic-bezier(0.4, 0, 0.2, 1), right 1.1s cubic-bezier(0.4, 0, 0.2, 1), left 1.1s cubic-bezier(0.4, 0, 0.2, 1), bottom 1.1s cubic-bezier(0.4, 0, 0.2, 1);
           border-radius: 50%;
           z-index: 6;
@@ -332,7 +337,7 @@ export default function AuthSwitch({
         .auth-switch .social-text {
           padding: 0.7rem 0;
           font-size: 1rem;
-          color: #666;
+          color: var(--text-secondary);
         }
 
         .auth-switch .social-media {
@@ -347,18 +352,19 @@ export default function AuthSwitch({
           display: flex;
           justify-content: center;
           align-items: center;
-          border: 1px solid #ddd;
+          border: 1px solid var(--border);
           border-radius: 50%;
-          color: #667eea;
+          color: var(--accent-text);
           font-size: 1.2rem;
           transition: 0.3s;
           cursor: pointer;
         }
 
         .auth-switch .social-icon:hover {
-          border-color: #764ba2;
+          border-color: var(--border-strong);
+          background: var(--surface-hover);
           transform: translateY(-3px);
-          box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+          box-shadow: var(--shadow);
         }
 
         @media (max-width: 870px) {
@@ -447,6 +453,14 @@ export default function AuthSwitch({
           .auth-switch .panel .content {
             padding: 0.5rem 1rem;
           }
+        }
+
+        [data-theme='light'] .auth-switch .btn:not(.transparent) {
+          background: var(--accent-strong);
+        }
+
+        [data-theme='light'] .auth-switch .btn:not(.transparent):hover:not(:disabled) {
+          background: var(--accent-text);
         }
 
         @media (prefers-reduced-motion: reduce) {
