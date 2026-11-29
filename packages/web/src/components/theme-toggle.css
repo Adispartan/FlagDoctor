@@ -1,0 +1,144 @@
+/* Bloom theme switch — adapted from the supplied styled-components version.
+   Class names are prefixed so they cannot collide with FlagDoctor styles. */
+
+.fd-bloom-switch {
+  display: inline-block;
+  cursor: pointer;
+  font-family: var(--lb-font-body, 'Outfit', sans-serif);
+  flex-shrink: 0;
+}
+
+.fd-bloom-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.fd-bloom-switch__track {
+  display: inline-block;
+  position: relative;
+  width: 4.5rem;
+  height: 2.2rem;
+  border-radius: 999px;
+  background: linear-gradient(120deg, #1f0a4a, #0e0322);
+  border: 1px solid rgba(165, 123, 255, 0.4);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition:
+    background 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.fd-bloom-switch__thumb {
+  position: absolute;
+  top: 50%;
+  left: 0.2rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--lb-citrine, #ffd23f);
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  transition:
+    left 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  color: #0e0322;
+  box-shadow: 0 0 16px rgba(255, 210, 63, 0.55);
+}
+
+.fd-bloom-switch__sun,
+.fd-bloom-switch__moon {
+  position: absolute;
+  width: 1rem;
+  height: 1rem;
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fd-bloom-switch__moon {
+  opacity: 0;
+  transform: rotate(-60deg) scale(0.8);
+}
+
+.fd-bloom-switch__star {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--lb-ink, #fbf5ff);
+  opacity: 0;
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fd-bloom-switch__star--1 {
+  top: 22%;
+  left: 58%;
+  transform: scale(0.4);
+}
+
+.fd-bloom-switch__star--2 {
+  top: 55%;
+  left: 70%;
+  width: 3px;
+  height: 3px;
+  transform: scale(0.4);
+}
+
+.fd-bloom-switch__star--3 {
+  top: 38%;
+  left: 82%;
+  width: 2px;
+  height: 2px;
+  transform: scale(0.4);
+}
+
+.fd-bloom-switch input:checked ~ .fd-bloom-switch__track {
+  background: linear-gradient(120deg, #150633, #0e0322);
+  border-color: rgba(165, 123, 255, 0.55);
+}
+
+.fd-bloom-switch input:checked ~ .fd-bloom-switch__track .fd-bloom-switch__thumb {
+  left: calc(100% - 1.95rem);
+  background: var(--lb-ink, #fbf5ff);
+  color: #1f0a4a;
+  box-shadow: 0 0 16px rgba(165, 123, 255, 0.6);
+}
+
+.fd-bloom-switch input:checked ~ .fd-bloom-switch__track .fd-bloom-switch__sun {
+  opacity: 0;
+  transform: rotate(60deg) scale(0.6);
+}
+
+.fd-bloom-switch input:checked ~ .fd-bloom-switch__track .fd-bloom-switch__moon {
+  opacity: 1;
+  transform: rotate(0) scale(1);
+}
+
+.fd-bloom-switch input:checked ~ .fd-bloom-switch__track .fd-bloom-switch__star {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.fd-bloom-switch input:focus-visible ~ .fd-bloom-switch__track {
+  outline: 2px solid var(--lb-citrine, #ffd23f);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-bloom-switch__track,
+  .fd-bloom-switch__thumb,
+  .fd-bloom-switch__sun,
+  .fd-bloom-switch__moon,
+  .fd-bloom-switch__star {
+    transition: none !important;
+  }
+}
