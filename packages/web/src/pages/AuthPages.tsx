@@ -35,46 +35,13 @@ function AuthPage({ mode, error, busy, onSubmit, onModeChange }: AuthPageProps) 
   );
 }
 
-export function LoginPage() {
-  const navigate = useNavigate();
-  const { markAuthenticated } = useAuth();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (values: AuthSubmitValues): Promise<void> => {
-    if (!/^\S+@\S+\.\S+$/.test(values.email)) {
-      setError('Enter a valid email address.');
-      return;
-    }
-    if (!values.password) {
-      setError('Password is required.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await api.login(values.email, values.password);
-      markAuthenticated();
-      navigate('/onboarding/user');
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <AuthPage
-      mode="signin"
-      error={error}
-      busy={busy}
-      onSubmit={submit}
-      onModeChange={(mode) => navigate(mode === 'signup' ? '/signup' : '/login')}
-    />
-  );
-}
-
-export function SignupPage() {
+/**
+ * One component instance is reused for both /login and /signup so the CSS
+ * transitions in AuthSwitch can animate between the two modes. Mounting a
+ * different page component per route would recreate AuthSwitch in its final
+ * state and skip the slide.
+ */
+export function AuthGate({ mode }: { readonly mode: AuthMode }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const invitation = params.get('invite');
@@ -83,6 +50,29 @@ export function SignupPage() {
   const [busy, setBusy] = useState(false);
 
   const submit = async (values: AuthSubmitValues): Promise<void> => {
+    if (mode === 'signin') {
+      if (!/^\S+@\S+\.\S+$/.test(values.email)) {
+        setError('Enter a valid email address.');
+        return;
+      }
+      if (!values.password) {
+        setError('Password is required.');
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        await api.login(values.email, values.password);
+        markAuthenticated();
+        navigate('/onboarding/user');
+      } catch (caught) {
+        setError(errorMessage(caught));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const name = values.name?.trim() ?? '';
     if (!name) {
       setError('Username is required.');
@@ -117,11 +107,19 @@ export function SignupPage() {
 
   return (
     <AuthPage
-      mode="signup"
+      mode={mode}
       error={error}
       busy={busy}
       onSubmit={submit}
-      onModeChange={(mode) => navigate(mode === 'signup' ? '/signup' : '/login')}
+      onModeChange={(next) => navigate(next === 'signup' ? '/signup' : '/login')}
     />
   );
+}
+
+export function LoginPage() {
+  return <AuthGate mode="signin" />;
+}
+
+export function SignupPage() {
+  return <AuthGate mode="signup" />;
 }

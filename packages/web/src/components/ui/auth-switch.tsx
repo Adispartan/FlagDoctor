@@ -101,7 +101,7 @@ export default function AuthSwitch({
           transform: translate(-50%, -50%);
           left: 75%;
           width: 50%;
-          transition: 1s 0.7s ease-in-out;
+          transition: left 0.75s cubic-bezier(0.4, 0, 0.2, 1), top 0.75s cubic-bezier(0.4, 0, 0.2, 1), transform 0.75s cubic-bezier(0.4, 0, 0.2, 1);
           display: grid;
           grid-template-columns: 1fr;
           z-index: 5;
@@ -113,7 +113,7 @@ export default function AuthSwitch({
           justify-content: center;
           flex-direction: column;
           padding: 0 5rem;
-          transition: all 0.2s 0.7s;
+          transition: opacity 0.45s ease 0.12s;
           overflow: hidden;
           grid-column: 1 / 2;
           grid-row: 1 / 2;
@@ -245,7 +245,7 @@ export default function AuthSwitch({
 
         .auth-switch .panel .content {
           color: #fff;
-          transition: transform 0.9s ease-in-out;
+          transition: transform 0.75s cubic-bezier(0.4, 0, 0.2, 1) 0.15s;
           transition-delay: 0.6s;
         }
 
@@ -324,7 +324,7 @@ export default function AuthSwitch({
           right: 48%;
           transform: translateY(-50%);
           background: linear-gradient(-45deg, #667eea 0%, #764ba2 100%);
-          transition: 1.8s ease-in-out;
+          transition: transform 1.1s cubic-bezier(0.4, 0, 0.2, 1), right 1.1s cubic-bezier(0.4, 0, 0.2, 1), left 1.1s cubic-bezier(0.4, 0, 0.2, 1), bottom 1.1s cubic-bezier(0.4, 0, 0.2, 1);
           border-radius: 50%;
           z-index: 6;
         }
@@ -395,7 +395,7 @@ export default function AuthSwitch({
           }
           .auth-switch .panel .content {
             padding-right: 15%;
-            transition: transform 0.9s ease-in-out;
+            transition: transform 0.75s cubic-bezier(0.4, 0, 0.2, 1) 0.15s;
             transition-delay: 0.8s;
           }
           .auth-switch .panel h3 {
@@ -418,7 +418,7 @@ export default function AuthSwitch({
             bottom: 68%;
             right: initial;
             top: initial;
-            transition: 2s ease-in-out;
+            transition: transform 1.1s cubic-bezier(0.4, 0, 0.2, 1), left 1.1s cubic-bezier(0.4, 0, 0.2, 1), bottom 1.1s cubic-bezier(0.4, 0, 0.2, 1);
           }
           .auth-switch .container.sign-up-mode:before {
             transform: translate(-50%, 100%);
@@ -446,6 +446,15 @@ export default function AuthSwitch({
           }
           .auth-switch .panel .content {
             padding: 0.5rem 1rem;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .auth-switch .signin-signup,
+          .auth-switch form,
+          .auth-switch .panel .content,
+          .auth-switch .container:before {
+            transition: none !important;
           }
         }
       `}</style>
