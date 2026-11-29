@@ -28,7 +28,9 @@ function browserStorage(): KeyValueStorage | undefined {
 
 function readStored(store: KeyValueStorage | undefined): ActiveProject | null {
   try {
-    const parsed = JSON.parse(store?.getItem(ACTIVE_PROJECT_KEY) ?? 'null') as Partial<ActiveProject> | null;
+    const parsed = JSON.parse(
+      store?.getItem(ACTIVE_PROJECT_KEY) ?? 'null',
+    ) as Partial<ActiveProject> | null;
     if (parsed && typeof parsed.workspaceId === 'string' && typeof parsed.projectId === 'string') {
       return {
         workspaceId: parsed.workspaceId,
@@ -49,6 +51,15 @@ export function rememberActiveProject(
 ): void {
   try {
     store?.setItem(ACTIVE_PROJECT_KEY, JSON.stringify(project));
+  } catch {
+    // Storage is a convenience only.
+  }
+}
+
+/** Forgets the remembered project, so the next user of this browser never inherits it. */
+export function forgetActiveProject(): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.removeItem(ACTIVE_PROJECT_KEY);
   } catch {
     // Storage is a convenience only.
   }

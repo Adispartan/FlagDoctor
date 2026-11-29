@@ -1,22 +1,15 @@
-import path from 'node:path';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { HttpApp, HttpRequest } from './http.js';
 import { z } from 'zod';
 import {
   analyzeReport,
-  errorMessage,
   GroqAdapterError,
   GroqClient,
-  LocalProvider,
-  redact,
-  runDiagnosticScan,
   scanReportSchema,
   type FetchLike,
-  type FlagdoctorConfig,
   type ScanReport,
-} from '@flagdoctor/core';
+} from '@flagdoctor/core/server';
 import type { ApiConfig } from './config.js';
-import { decryptSecret, hashToken, newId } from './crypto.js';
-import type { CloneRepository } from './remote-source.js';
+import { hashToken, newId } from './crypto.js';
 import type {
   Role,
   ScanKind,
@@ -30,18 +23,19 @@ import { toScanSummary } from './store-types.js';
 
 /** Helpers owned by buildApp that the scan routes reuse, so auth rules stay in one place. */
 export interface ScanRouteContext {
-  readonly app: FastifyInstance;
+  readonly app: HttpApp;
   readonly config: ApiConfig;
   readonly store: Store;
   readonly fetchImpl?: FetchLike;
-  readonly cloneRepository: CloneRepository;
-  fail(statusCode: number, message: string): never;
+  /** Node-only hook that adds server-side scans. Omitted on Workers. */
+  readonly registerServerScans?: (context: ServerScanContext) => void;
+  fail(statusCode: number, message: string, code?: string): never;
   bodyOf<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T>;
-  param(request: FastifyRequest, name: string): string;
-  query(request: FastifyRequest): Record<string, string | undefined>;
-  requireCsrf(request: FastifyRequest): void;
+  param(request: HttpRequest, name: string): string;
+  query(request: HttpRequest): Record<string, string | undefined>;
+  requireCsrf(request: HttpRequest): void;
   projectContext(
-    request: FastifyRequest,
+    request: HttpRequest,
     minimumRole?: Role,
   ): Promise<{ workspaceId: string; projectId: string; user: User }>;
   pathEscapes(value: string): boolean;
@@ -49,15 +43,15 @@ export interface ScanRouteContext {
 
 const environmentsSchema = z.record(z.string().min(1), z.string().min(1));
 
-function toIso(value: unknown): string {
+export function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function publicScan(scan: ScanSummaryRecord): ScanSummaryRecord {
+export function publicScan(scan: ScanSummaryRecord): ScanSummaryRecord {
   return { ...scan, createdAt: toIso(scan.createdAt) };
 }
 
-function isHttpError(error: unknown): boolean {
+export function isHttpError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'statusCode' in error;
 }
 
@@ -68,7 +62,7 @@ export function registerScanRoutes(context: ScanRouteContext): void {
   const fail: (statusCode: number, message: string) => never = context.fail;
 
   async function requireCliCredential(
-    request: FastifyRequest,
+    request: HttpRequest,
   ): Promise<{ userId: string; workspaceId: string; projectId: string }> {
     const match = /^Bearer\s+(.+)$/.exec(request.headers.authorization ?? '');
     if (!match?.[1]) fail(401, 'CLI credential required');
@@ -361,125 +355,9 @@ export function registerScanRoutes(context: ScanRouteContext): void {
     },
   );
 
-  /**
-   * Server-side scan of a saved codebase. Local codebases are scanned in place;
-   * GitHub/GitLab codebases are cloned into a temporary directory with the
-   * project's encrypted OAuth token and removed after the scan.
-   */
-  app.post(`${scansBase}/run`, async (request, reply) => {
-    const { workspaceId, projectId, user } = await projectContext(request);
-    requireCsrf(request);
-    const input = bodyOf(
-      z.object({ environment: z.string().min(1), codebaseId: z.string().min(1).optional() }),
-      request.body,
-    );
-    const connection = await store.findFlagsmithConnection(projectId);
-    if (!connection || connection.status === 'revoked') fail(409, 'Connect Flagsmith first');
-    const mappings = await store.listEnvironmentMappings(projectId);
-    const mapping = mappings.find((candidate) => candidate.alias === input.environment);
-    if (!mapping) fail(400, `No Flagsmith environment is mapped to '${input.environment}'`);
-    const codebases = await store.listCodebases(projectId);
-    const codebase = input.codebaseId
-      ? codebases.find((candidate) => candidate.id === input.codebaseId)
-      : codebases[0];
-    if (!codebase) fail(409, 'Add a codebase to scan from the server');
-    if (
-      codebase.provider !== 'local' &&
-      codebase.provider !== 'github' &&
-      codebase.provider !== 'gitlab'
-    ) {
-      fail(400, 'Unsupported codebase provider');
-    }
-
-    let root: string;
-    let repository: string;
-    let commit: string | null = null;
-    let cleanup: (() => Promise<void>) | null = null;
-    let remoteSecret: string | null = null;
-    try {
-      if (codebase.provider === 'local') {
-        if (context.pathEscapes(codebase.externalRepoId)) fail(400, 'Local path is not allowed');
-        const base = path.resolve(config.scanRoot);
-        root = path.resolve(base, codebase.externalRepoId);
-        if (root !== base && !root.startsWith(`${base}${path.sep}`)) {
-          fail(400, 'Local path is outside the server scan root');
-        }
-        repository = codebase.displayName;
-      } else {
-        const oauth = await store.findOAuthConnection(projectId, codebase.provider);
-        if (!oauth || oauth.revokedAt !== null) {
-          fail(409, `Connect ${codebase.provider} to scan this codebase`);
-        }
-        remoteSecret = decryptSecret(oauth.encryptedToken, config.credentialEncryptionKey);
-        const clone = await context.cloneRepository({
-          provider: codebase.provider,
-          fullName: codebase.displayName,
-          token: remoteSecret,
-          apiUrl: config[codebase.provider].apiUrl,
-        });
-        root = clone.root;
-        cleanup = clone.cleanup;
-        commit = clone.commit;
-        repository = codebase.displayName;
-      }
-
-      const flagdoctorConfig: FlagdoctorConfig = {
-        version: 1,
-        repository: { root, include: [], exclude: [] },
-        flagsmith: {
-          baseUrl: connection.baseUrl,
-          project: /^\d+$/.test(connection.projectRef)
-            ? Number(connection.projectRef)
-            : connection.projectRef,
-          environments: Object.fromEntries(
-            mappings.map((item) => [item.alias, item.flagsmithEnvironment]),
-          ),
-        },
-      };
-      const report = await runDiagnosticScan({
-        provider: new LocalProvider({ root }),
-        config: flagdoctorConfig,
-        token: decryptSecret(connection.encryptedToken, config.credentialEncryptionKey),
-        environment: input.environment,
-        environmentKey: mapping.flagsmithEnvironment,
-        repository,
-        commit,
-        fetchImpl: context.fetchImpl,
-      });
-      const summary = await saveScan({
-        projectId,
-        userId: user.id,
-        kind: 'scan',
-        source: 'web',
-        report,
-      });
-      await store.createAuditEvent({
-        workspaceId,
-        actorId: user.id,
-        eventType: 'scan.run',
-        targetType: 'project',
-        targetId: projectId,
-        metadata: {
-          scanId: summary.id,
-          environment: input.environment,
-          status: summary.status,
-          provider: codebase.provider,
-          repository,
-        },
-      });
-      reply.code(201);
-      return { scan: publicScan(summary) };
-    } catch (error) {
-      if (isHttpError(error)) throw error;
-      if (codebase.provider !== 'local') {
-        const detail = redact(errorMessage(error), remoteSecret ? [remoteSecret] : []);
-        fail(502, `Remote scan failed: ${detail}`);
-      }
-      throw error;
-    } finally {
-      if (cleanup) await cleanup();
-    }
-  });
+  // Node-only: scans of saved codebases (local folders and git clones) are registered by the
+  // Node entry. The Worker build omits them; the CLI scans and uploads instead.
+  context.registerServerScans?.({ ...context, saveScan, scansBase });
 
   /** Latest flag dependency map per environment, for the Flag Dependencies page. */
   app.get('/api/v1/workspaces/:workspaceId/projects/:projectId/dependencies', async (request) => {
@@ -507,4 +385,15 @@ export function registerScanRoutes(context: ScanRouteContext): void {
     );
     return { environments };
   });
+}
+
+export interface ServerScanContext extends ScanRouteContext {
+  saveScan(input: {
+    projectId: string;
+    userId: string;
+    kind: ScanKind;
+    source: ScanSource;
+    report: ScanReport;
+  }): Promise<ScanSummaryRecord>;
+  readonly scansBase: string;
 }

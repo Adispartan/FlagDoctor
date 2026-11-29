@@ -70,11 +70,15 @@ export function DependencyCard({
                 <ul>
                   {sites.map((site, index) => (
                     <li key={index} className="dep-site">
-                      {site.enclosingFunction ? `function ${site.enclosingFunction}()` : 'module scope'}
+                      {site.enclosingFunction
+                        ? `function ${site.enclosingFunction}()`
+                        : 'module scope'}
                       {' — '}
                       {site.method} → {site.expectedType} [{site.resolution}] · line {site.line}
                       {site.enclosingFunction !== null && site.callers.length === 0 && (
-                        <p className="dep-impact-label">Called by: none found in the scanned code</p>
+                        <p className="dep-impact-label">
+                          Called by: none found in the scanned code
+                        </p>
                       )}
                       <ImpactList title="Called by" direction="up" nodes={site.callers} />
                       <ImpactList

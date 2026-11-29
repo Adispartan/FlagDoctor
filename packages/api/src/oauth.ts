@@ -72,6 +72,14 @@ export async function exchangeAuthorizationCode(
   return token;
 }
 
+/** The provider says the saved token is no longer valid (revoked, expired or rotated). */
+export class ProviderAuthError extends Error {
+  constructor(readonly provider: OAuthProviderName) {
+    super(`${provider} rejected the saved access token`);
+    this.name = 'ProviderAuthError';
+  }
+}
+
 async function providerFetch(
   url: string,
   token: string,
@@ -86,6 +94,7 @@ async function providerFetch(
     },
     signal: AbortSignal.timeout(10_000),
   });
+  if (response.status === 401) throw new ProviderAuthError(provider);
   if (!response.ok) throw new Error(`Provider API request failed with HTTP ${response.status}`);
   return response;
 }

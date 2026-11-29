@@ -12,6 +12,10 @@ export default defineConfig({
         replacement: fromRoot('./packages/shared-types/src/index.ts'),
       },
       {
+        find: /^@flagdoctor\/core\/server$/,
+        replacement: fromRoot('./packages/core/src/server.ts'),
+      },
+      {
         find: /^@flagdoctor\/core$/,
         replacement: fromRoot('./packages/core/src/index.ts'),
       },

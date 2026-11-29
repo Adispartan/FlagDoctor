@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AddRepositoryDrawer,
   RepositoryDetailsDrawer,
@@ -17,6 +17,7 @@ import { resolveActiveProject } from '../services/activeProject.js';
 import {
   addLocalCodebase,
   addRemoteCodebases,
+  connectProvider,
   loadRemoteRepositories,
   loadRepositoryViews,
   removeCodebase,
@@ -115,6 +116,15 @@ export function RepositoriesPage() {
   };
 
   useEffect(refresh, []);
+
+  // Back from GitHub/GitLab authorization: reopen the drawer so the new account's repos show.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const justConnected = searchParams.get('connected');
+  useEffect(() => {
+    if (!justConnected) return;
+    setSearchParams({}, { replace: true });
+    openAdd();
+  }, [justConnected]);
 
   useEffect(() => {
     if (!addOpen && !selected) return;
@@ -312,6 +322,7 @@ export function RepositoriesPage() {
           onClose={() => setAddOpen(false)}
           onAddRemote={onAddRemote}
           onAddLocal={onAddLocal}
+          onConnect={(provider) => connectProvider(provider, '/repositories')}
         />
       )}
 

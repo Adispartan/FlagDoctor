@@ -112,7 +112,11 @@ export interface CliDependencies {
 }
 
 /** Ink is only for people at a terminal; CI, pipes and tests get stable plain text. */
-function uiFor(deps: CliDependencies, stdout: (text: string) => void, plainRequested = false): UiOutput {
+function uiFor(
+  deps: CliDependencies,
+  stdout: (text: string) => void,
+  plainRequested = false,
+): UiOutput {
   return {
     stdout,
     interactive:
@@ -134,7 +138,8 @@ export async function runDeviceLogin(deps: CliDependencies = {}): Promise<number
   const screen = liveScreen(<LoginView phase={{ kind: 'starting' }} />, output);
   const finish = (phase: LoginPhase): void => {
     if (output.interactive) screen.close(<LoginView phase={phase} />);
-    else if (phase.kind === 'done') stdout('Device authorized. Credential saved outside the repository.\n');
+    else if (phase.kind === 'done')
+      stdout('Device authorized. Credential saved outside the repository.\n');
   };
 
   try {
@@ -148,9 +153,13 @@ export async function runDeviceLogin(deps: CliDependencies = {}): Promise<number
       expiresIn?: number;
     };
     if (output.interactive) {
-      screen.update(<LoginView phase={{ kind: 'waiting', code: device.code, url: device.verificationUri }} />);
+      screen.update(
+        <LoginView phase={{ kind: 'waiting', code: device.code, url: device.verificationUri }} />,
+      );
     } else {
-      stdout(`Open ${device.verificationUri} and approve this device code:\n\n  ${device.code}\n\n`);
+      stdout(
+        `Open ${device.verificationUri} and approve this device code:\n\n  ${device.code}\n\n`,
+      );
     }
     if (process.platform === 'win32' && deps.plain !== true) {
       // The complete URL carries the code, so the browser page is pre-filled.
@@ -289,7 +298,8 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
   ): Promise<void> => {
     const state = await withSpinner(
       'Syncing report to FlagDoctor…',
-      () => syncReport(kind, report, { env, fetchImpl: dependencies.fetchImpl, enabled: options.sync }),
+      () =>
+        syncReport(kind, report, { env, fetchImpl: dependencies.fetchImpl, enabled: options.sync }),
       output,
     );
     reportSync(state, output);
@@ -331,9 +341,18 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
   program
     .command('login')
     .description('Authorize this CLI through the browser using a device code')
-    .action(async () => {
+    .option('--api-url <url>', 'FlagDoctor server to sign in to (default: FLAGDOCTOR_API_URL)')
+    .action(async (options: { apiUrl?: string }) => {
       await splash();
-      exitCode = await runDeviceLogin(dependencies);
+      const target = options.apiUrl?.trim();
+      exitCode = await runDeviceLogin(
+        target
+          ? {
+              ...dependencies,
+              env: { ...(dependencies.env ?? process.env), FLAGDOCTOR_API_URL: target },
+            }
+          : dependencies,
+      );
     });
 
   program
@@ -367,7 +386,9 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
             output,
           );
         } else {
-          stdout(`${info.user?.email ?? 'unknown user'} — ${info.projectName ?? 'unknown project'}\n`);
+          stdout(
+            `${info.user?.email ?? 'unknown user'} — ${info.projectName ?? 'unknown project'}\n`,
+          );
         }
         exitCode = 0;
       } catch (error) {
@@ -408,7 +429,10 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
         } catch {
           // A config that is not loadable yet (placeholders) is still a valid starter.
         }
-        const sync = await pushProjectConfig({ environments }, { env, fetchImpl: dependencies.fetchImpl });
+        const sync = await pushProjectConfig(
+          { environments },
+          { env, fetchImpl: dependencies.fetchImpl },
+        );
         if (output.interactive) {
           present(
             <InitView
@@ -565,7 +589,10 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
           : report.dependencies;
         if (format === 'json') stdout(`${JSON.stringify(dependenciesGraph, null, 2)}\n`);
         else if (output.interactive) {
-          present(<DependencyTreeView dependencies={dependenciesGraph} environment={options.env} />, output);
+          present(
+            <DependencyTreeView dependencies={dependenciesGraph} environment={options.env} />,
+            output,
+          );
         } else stdout(`${formatDependencyTree(dependenciesGraph)}\n`);
 
         // The full report is synced even when the view is filtered to one flag.
@@ -579,7 +606,9 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
 
   program
     .command('analyze')
-    .description('Ask an LLM (Groq) to review the dependency map and findings for misconfigurations')
+    .description(
+      'Ask an LLM (Groq) to review the dependency map and findings for misconfigurations',
+    )
     .requiredOption('--env <name>', 'configured environment alias, e.g. production')
     .option('--format <format>', 'terminal or json', 'terminal')
     .option('-c, --config <path>', 'configuration file path', 'flagdoctor.yaml')
@@ -619,7 +648,10 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
         if (format === 'json') stdout(`${formatJsonReport(enriched)}\n`);
         else if (output.interactive) {
           present(
-            <ScanReportView report={enriched} aiSummary={{ model: analysis.model, text: analysis.summary }} />,
+            <ScanReportView
+              report={enriched}
+              aiSummary={{ model: analysis.model, text: analysis.summary }}
+            />,
             output,
           );
         } else {
@@ -631,7 +663,9 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
         await syncAndReport('analyze', enriched, options, output);
         exitCode = enriched.status !== 'completed' ? 2 : enriched.summary.errors > 0 ? 1 : 0;
       } catch (error) {
-        stderr(`FlagDoctor: ${redact(errorMessage(error), [env.FLAGSMITH_TOKEN ?? '', env.GROQ_API_KEY ?? ''])}\n`);
+        stderr(
+          `FlagDoctor: ${redact(errorMessage(error), [env.FLAGSMITH_TOKEN ?? '', env.GROQ_API_KEY ?? ''])}\n`,
+        );
         exitCode = 2;
       }
     });

@@ -51,6 +51,8 @@ export interface RemoteProviderRepositories {
   readonly provider: OAuthProviderName;
   readonly repositories: Array<{ id: string; fullName: string }>;
   readonly error: string | null;
+  /** The provider rejected the saved token; the user must connect the account again. */
+  readonly needsReconnect: boolean;
 }
 
 /** Repositories offered by every connected, non-revoked GitHub/GitLab account. */
@@ -68,7 +70,7 @@ export async function loadRemoteRepositories(): Promise<RemoteProviderRepositori
     connected.map(async ({ provider }) => {
       try {
         const result = await api.repositories(active.workspaceId, active.projectId, provider);
-        return { provider, repositories: result.repositories, error: null };
+        return { provider, repositories: result.repositories, error: null, needsReconnect: false };
       } catch (caught) {
         if (caught instanceof ApiError && caught.status === 401) throw caught;
         return {
@@ -76,6 +78,7 @@ export async function loadRemoteRepositories(): Promise<RemoteProviderRepositori
           repositories: [],
           error:
             caught instanceof Error ? caught.message : `Could not list ${provider} repositories.`,
+          needsReconnect: caught instanceof ApiError && caught.code === 'oauth_reauth_required',
         };
       }
     }),
@@ -103,4 +106,25 @@ export async function addRemoteCodebases(
     })),
     [],
   );
+}
+
+export const OAUTH_RETURN_KEY = 'flagdoctor-oauth-return';
+
+/**
+ * Sends the user to GitHub/GitLab to (re)authorize, then back to `returnTo` once the API has
+ * stored the new token. Used for first connection and to resync an expired one.
+ */
+export async function connectProvider(
+  provider: OAuthProviderName,
+  returnTo = '/repositories',
+): Promise<void> {
+  const active = await resolveActiveProject();
+  if (!active) throw new Error('Create a project first.');
+  const { authorizeUrl } = await api.oauthStart(active.workspaceId, active.projectId, provider);
+  try {
+    window.sessionStorage.setItem(OAUTH_RETURN_KEY, returnTo);
+  } catch {
+    // Without storage the API's default landing page is used.
+  }
+  window.location.assign(authorizeUrl);
 }

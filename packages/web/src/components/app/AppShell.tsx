@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthProvider.js';
 import { useMediaQuery } from '../../hooks/useMediaQuery.js';
 import {
   listWorkspaceProjects,
@@ -9,6 +10,7 @@ import {
   type WorkspaceProjects,
 } from '../../services/activeProject.js';
 import { api } from '../../services/apiClient.js';
+import { signOut } from '../../services/session.js';
 import {
   browserStorage,
   readSidebarState,
@@ -141,6 +143,15 @@ function Brand() {
 }
 
 export function AppShell() {
+  const navigate = useNavigate();
+  const { markAnonymous } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
+  const handleSignOut = async (): Promise<void> => {
+    setSigningOut(true);
+    await signOut();
+    markAnonymous();
+    navigate('/login', { replace: true });
+  };
   const [sidebarState, setSidebarState] = useState<SidebarState>(() =>
     readSidebarState(browserStorage()),
   );
@@ -415,6 +426,24 @@ export function AppShell() {
             )}
             <span className="app-header-context">LOCAL MODE</span>
             <ThemeToggle />
+            <button
+              type="button"
+              className="app-signout"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              title="Sign out of FlagDoctor"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8M12 6.5 15.5 10 12 13.5M15.5 10H8"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+            </button>
           </div>
         </header>
         <main className="app-content" id="main-content">

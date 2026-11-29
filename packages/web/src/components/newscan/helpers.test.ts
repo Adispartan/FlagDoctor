@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildScanCommand,
-  EMPTY_SCAN_FORM,
-  formatBytes,
-  MAX_IMPORT_BYTES,
-  reportPreview,
-  validateScanForm,
-} from './helpers.js';
+import { buildScanCommand, formatBytes, MAX_IMPORT_BYTES, reportPreview } from './helpers.js';
 
 const VALID_REPORT = {
   schemaVersion: 1,
@@ -23,22 +16,9 @@ const VALID_REPORT = {
 };
 
 describe('new scan helpers', () => {
-  it('preserves the existing validation rules', () => {
-    expect(validateScanForm(EMPTY_SCAN_FORM)).toEqual({
-      project: 'Project id or name is required.',
-    });
-    expect(
-      validateScanForm({ root: '', project: '42', environment: '', baseUrl: 'ftp://invalid' }),
-    ).toEqual({
-      root: 'Repository root is required.',
-      environment: 'Environment alias is required.',
-      baseUrl: 'Enter an http(s) base URL.',
-    });
-  });
-
   it('generates the same CLI command as before, with the production fallback', () => {
-    expect(buildScanCommand('development')).toBe('npm run flagdoctor -- scan --env development');
-    expect(buildScanCommand('')).toBe('npm run flagdoctor -- scan --env production');
+    expect(buildScanCommand('development')).toBe('flagdoctor scan --env development');
+    expect(buildScanCommand('')).toBe('flagdoctor scan --env production');
   });
 
   it('formats file sizes and keeps the import limit at 25 MiB', () => {

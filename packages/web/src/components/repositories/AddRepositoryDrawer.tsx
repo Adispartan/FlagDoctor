@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { HamsterLoader } from '../ui/HamsterLoader.js';
 import type { SummaryDto } from '../../services/apiClient.js';
 import type {
@@ -22,6 +21,8 @@ interface AddRepositoryDrawerProps {
     repositories: Array<{ id: string; fullName: string; provider: OAuthProviderName }>,
   ) => void;
   readonly onAddLocal: (path: string) => Promise<void>;
+  /** Starts (or restarts) OAuth for a provider, to connect or to resync an expired token. */
+  readonly onConnect: (provider: OAuthProviderName) => Promise<void>;
 }
 
 const PROVIDERS: readonly OAuthProviderName[] = ['github', 'gitlab'];
@@ -36,6 +37,7 @@ export function AddRepositoryDrawer({
   onClose,
   onAddRemote,
   onAddLocal,
+  onConnect,
 }: AddRepositoryDrawerProps) {
   const [tab, setTab] = useState<'remote' | 'local'>('remote');
   const [query, setQuery] = useState('');
@@ -43,6 +45,19 @@ export function AddRepositoryDrawer({
   const [localPath, setLocalPath] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   const [localSaving, setLocalSaving] = useState(false);
+  const [connecting, setConnecting] = useState<OAuthProviderName | null>(null);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  const connect = async (provider: OAuthProviderName): Promise<void> => {
+    setConnecting(provider);
+    setConnectError(null);
+    try {
+      await onConnect(provider);
+    } catch (caught) {
+      setConnectError(caught instanceof Error ? caught.message : 'Could not start the connection.');
+      setConnecting(null);
+    }
+  };
 
   const groupFor = (provider: OAuthProviderName): RemoteProviderRepositories | undefined =>
     groups?.find((group) => group.provider === provider);
@@ -157,6 +172,11 @@ export function AddRepositoryDrawer({
                 {error}
               </p>
             )}
+            {connectError && (
+              <p className="repo-inline-error" role="alert">
+                {connectError}
+              </p>
+            )}
 
             {PROVIDERS.map((provider) => {
               const group = groupFor(provider);
@@ -174,8 +194,19 @@ export function AddRepositoryDrawer({
                       <strong>{label}</strong>
                       <small>{account ? `Connected as ${account}` : 'No account connected'}</small>
                     </div>
-                    {group && (
+                    {group && !group.error && (
                       <span className="repo-provider-count">{group.repositories.length} repos</span>
+                    )}
+                    {configured && account && !group?.needsReconnect && (
+                      <button
+                        type="button"
+                        className="repo-resync"
+                        disabled={connecting !== null}
+                        onClick={() => void connect(provider)}
+                        title={`Authorize ${label} again to refresh the saved connection`}
+                      >
+                        {connecting === provider ? 'Opening…' : 'Resync'}
+                      </button>
                     )}
                   </div>
 
@@ -190,22 +221,35 @@ export function AddRepositoryDrawer({
                       <span />
                     </div>
                   ) : group?.error ? (
-                    <p className="repo-inline-error" role="alert">
-                      {group.error}
-                    </p>
+                    <div className="repo-provider-empty">
+                      <p className="repo-inline-error" role="alert">
+                        {group.error}
+                      </p>
+                      {group.needsReconnect && (
+                        <button
+                          type="button"
+                          className="button button-primary"
+                          disabled={connecting !== null}
+                          onClick={() => void connect(provider)}
+                        >
+                          {connecting === provider ? 'Opening…' : `Reconnect ${label} →`}
+                        </button>
+                      )}
+                    </div>
                   ) : !group ? (
                     <div className="repo-provider-empty">
                       <p>
                         Connect {label} to browse its repositories and scan them from this page.
                       </p>
                       {configured ? (
-                        <Link
+                        <button
+                          type="button"
                           className="button button-ghost"
-                          to="/onboarding/project"
-                          onClick={onClose}
+                          disabled={connecting !== null}
+                          onClick={() => void connect(provider)}
                         >
-                          Connect {label} →
-                        </Link>
+                          {connecting === provider ? 'Opening…' : `Connect ${label} →`}
+                        </button>
                       ) : (
                         <button type="button" className="button button-ghost" disabled>
                           {label} OAuth is not configured

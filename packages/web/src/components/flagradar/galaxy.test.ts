@@ -7,6 +7,8 @@ import {
   galaxyStats,
   graphNeighbours,
   layoutGalaxy,
+  FLAG_LABEL_HEIGHT,
+  FLAG_LABEL_WIDTH,
   NODE_KINDS,
   projectGalaxy,
   searchDependencies,
@@ -47,6 +49,41 @@ function dependency(flagKey: string, overrides: Partial<FlagDependency> = {}): F
     ...overrides,
   };
 }
+
+describe('flag landscape layout', () => {
+  const many = Array.from({ length: 13 }, (_, index) => dependency(`flag_number_${index}`));
+  const landscape = (): ReturnType<typeof layoutGalaxy> => {
+    const full = layoutGalaxy(buildGalaxy(many));
+    return projectGalaxy(full, {
+      level: 'landscape',
+      flagKey: null,
+      checkId: null,
+      expanded: new Set(),
+      relations: { direct: true, calls: true, shared: false, inferred: false },
+    }).layout;
+  };
+
+  it('is an ellipse wider than tall, matching the canvas', () => {
+    const layout = landscape();
+    expect(layout.width).toBeGreaterThan(layout.height * 1.25);
+  });
+
+  it('never lets two flag labels overlap', () => {
+    const flags = landscape().nodes.filter((node) => node.kind === 'flag');
+    expect(flags).toHaveLength(13);
+    for (let first = 0; first < flags.length; first += 1) {
+      for (let second = first + 1; second < flags.length; second += 1) {
+        const dx = Math.abs(flags[first]!.x - flags[second]!.x);
+        const dy = Math.abs(flags[first]!.y - flags[second]!.y);
+        expect(dx >= FLAG_LABEL_WIDTH - 1 || dy >= FLAG_LABEL_HEIGHT - 1).toBe(true);
+      }
+    }
+  });
+
+  it('is deterministic', () => {
+    expect(landscape()).toEqual(landscape());
+  });
+});
 
 describe('flag galaxy', () => {
   const dependencies = [

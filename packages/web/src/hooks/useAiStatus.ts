@@ -17,7 +17,11 @@ export function useAiStatus(): AiStatus {
     resolveActiveProject()
       .then((project) => (project ? api.summary(project.workspaceId, project.projectId) : null))
       .then((summary) => {
-        if (active) setStatus({ configured: summary?.ai?.configured ?? false, model: summary?.ai?.model ?? '' });
+        if (active)
+          setStatus({
+            configured: summary?.ai?.configured ?? false,
+            model: summary?.ai?.model ?? '',
+          });
       })
       .catch(() => {
         if (active) setStatus({ configured: false, model: '' });

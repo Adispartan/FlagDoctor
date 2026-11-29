@@ -8,7 +8,21 @@ It scans repositories, obtains a normalized Flagsmith configuration snapshot, ru
 
 > Does my code agree with the feature-flag configuration in this environment, and can I prove where it doesn't?
 
-## Planned capabilities
+## Install and use
+
+```bash
+npm install -g flagdoctor            # Node.js 22.12+
+flagdoctor login --api-url https://your-flagdoctor.example.com
+cd my-app && flagdoctor init         # creates flagdoctor.yaml
+export FLAGSMITH_TOKEN=...           # Flagsmith Organisation API token (PowerShell: $env:FLAGSMITH_TOKEN = "...")
+flagdoctor scan --env production     # report appears in the dashboard after login
+```
+
+Other commands: `flagdoctor graph --env production` (which files, classes and functions each flag affects), `flagdoctor analyze --env production` (AI review, needs `GROQ_API_KEY`), `--format json` for machine-readable output, `--ci` for plain output. Exit codes: `0` clean, `1` confirmed errors, `2` configuration/credential/API failure or incomplete scan.
+
+Full command reference, rules, configuration and CI usage: [packages/cli/README.md](packages/cli/README.md) (also shown on [npm](https://www.npmjs.com/package/flagdoctor)). Hosting your own dashboard: [docs/DEPLOY_CLOUDFLARE.md](docs/DEPLOY_CLOUDFLARE.md).
+
+## Capabilities
 
 - Find code references to Flagsmith feature flags and remote configuration values.
 - Report references missing from the selected Flagsmith project/environment.
@@ -24,11 +38,17 @@ It scans repositories, obtains a normalized Flagsmith configuration snapshot, ru
 
 - `packages/core` — framework-independent scanning, Flagsmith adapter, snapshot normalization, diagnostic rules and reporters.
 - `packages/shared-types` — shared Zod schemas and TypeScript contracts.
-- `packages/cli` — local developer CLI built with Commander and Ink (`init` and `scan`).
-- `packages/api` — Fastify server, persistence and background scan orchestration (planned).
-- `packages/web` — React + TypeScript dashboard (planned).
+- `packages/cli` — local developer CLI built with Commander and Ink (`login`, `init`, `scan`, `graph`, `analyze`).
+- `packages/api` — Hono API (Node or Cloudflare Worker) with Postgres persistence.
+- `packages/web` — React + TypeScript dashboard.
 
 The CLI, dashboard and CI must share the same core engine. See `docs/ARCHITECTURE.md`.
+
+---
+
+# For contributors
+
+Everything below is about developing FlagDoctor itself.
 
 ## Development status
 
@@ -48,6 +68,8 @@ Every scan also builds a flag dependency map — the files, classes and function
 - npm 10 or newer (validated on npm 11). npm ships with Node.js; no global package-manager tooling is required.
 
 ## Local development
+
+Inside this repository the CLI runs from the build output as `npm run flagdoctor -- <command>` instead of the installed `flagdoctor` command.
 
 Run these commands from the repository root:
 
@@ -100,9 +122,9 @@ npm run flagdoctor -- scan --env production --no-sync   # skip the upload
 - **What is stored.** Each upload is one row in `scans` (summary columns plus the full report as JSONB: findings, diagnostics and the flag dependency map). Tokens and source snippets are never included.
 - **Web pages read the API.** Dashboard, Scan History, Scan Results (with delete), FlagRadar (the flag dependency graph and list; `/dependencies` redirects there), Environment Comparison, Repositories and Settings load from the active project. New Scan can import a report file or run a scan on the server against a saved local codebase (`FLAGDOCTOR_SCAN_ROOT` bounds which directories the API may read; the Flagsmith token stays server-side).
 
-| Who | Endpoint |
-| --- | --- |
-| CLI (bearer) | `POST /api/v1/cli/scans`, `GET`/`PUT /api/v1/cli/project-config` |
+| Who                  | Endpoint                                                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CLI (bearer)         | `POST /api/v1/cli/scans`, `GET`/`PUT /api/v1/cli/project-config`                                                                                                               |
 | Web (session + CSRF) | `GET /api/v1/workspaces/:w/projects/:p/scans`, `GET`/`DELETE .../scans/:id`, `POST .../scans/import`, `POST .../scans/run`, `GET .../dependencies`, `DELETE .../codebases/:id` |
 
 Optional variables: `FLAGDOCTOR_API_URL` (default `http://localhost:3001`) and `FLAGDOCTOR_WEB_URL` (default `http://localhost:5173`, used for the dashboard link printed after a sync).

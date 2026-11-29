@@ -1,3 +1,4 @@
+import { CLI_BIN, CLI_INSTALL_COMMAND, cliLoginCommand } from '../../services/cliCommands.js';
 import type { SummaryDto } from '../../services/apiClient.js';
 import type { ActiveProject } from '../../services/activeProject.js';
 import type { Theme } from '../../theme/storage.js';
@@ -14,50 +15,50 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
   {
     id: 'install',
     label: 'Install',
-    description: 'Install all workspace dependencies with npm.',
-    command: 'npm install',
+    description: 'Install the FlagDoctor CLI from npm (Node.js 22.12 or newer).',
+    command: CLI_INSTALL_COMMAND,
   },
   {
     id: 'login',
     label: 'Authenticate',
     description: 'Authorize this CLI in the browser and receive a project-scoped credential.',
-    command: 'npm run flagdoctor -- login',
+    command: cliLoginCommand(),
   },
   {
     id: 'init',
     label: 'Configure',
     description: 'Prefill flagdoctor.yaml from the active project and save environment aliases.',
-    command: 'npm run flagdoctor -- init',
+    command: `${CLI_BIN} init`,
   },
   {
     id: 'scan',
     label: 'Scan',
     description: 'Scan local sources; the report uploads automatically after login.',
-    command: 'npm run flagdoctor -- scan --env production',
+    command: `${CLI_BIN} scan --env production`,
   },
   {
     id: 'json',
     label: 'Export report',
     description: 'Write a versioned JSON report that can be imported from New Scan.',
-    command: 'npm run flagdoctor -- scan --env production --format json',
+    command: `${CLI_BIN} scan --env production --format json`,
   },
   {
     id: 'graph',
     label: 'Dependency graph',
     description: 'Show which files, classes and functions each flag affects.',
-    command: 'npm run flagdoctor -- graph --env production',
+    command: `${CLI_BIN} graph --env production`,
   },
   {
     id: 'analyze',
     label: 'AI review',
     description: 'Send findings and the dependency map for a low-confidence AI review.',
-    command: 'npm run flagdoctor -- analyze --env production',
+    command: `${CLI_BIN} analyze --env production`,
   },
   {
     id: 'no-sync',
     label: 'Local only',
     description: 'Run a scan without uploading it to this project.',
-    command: 'npm run flagdoctor -- scan --env production --no-sync',
+    command: `${CLI_BIN} scan --env production --no-sync`,
   },
 ];
 

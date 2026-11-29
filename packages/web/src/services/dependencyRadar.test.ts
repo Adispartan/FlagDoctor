@@ -5,7 +5,9 @@ import { buildDependencyRadar, neighbours } from './dependencyRadar.js';
 const FLAG_FN = 'src/flags/FeatureFlags.java#FeatureFlags#isAiAnswerEnabled';
 const SERVICE_FN = 'src/QuestionService.java#QuestionService#ask';
 
-function node(overrides: Partial<ImpactNode> & Pick<ImpactNode, 'className' | 'functionName'>): ImpactNode {
+function node(
+  overrides: Partial<ImpactNode> & Pick<ImpactNode, 'className' | 'functionName'>,
+): ImpactNode {
   return {
     filePath: `src/${overrides.className ?? 'util'}.java`,
     layer: 'other',
@@ -43,11 +45,32 @@ const dependency: FlagDependency = {
       expectedType: 'boolean',
       resolution: 'literal',
       callers: [
-        node({ className: 'QuestionService', functionName: 'ask', layer: 'service', depth: 1, filePath: 'src/QuestionService.java', via: FLAG_FN }),
-        node({ className: 'QuestionController', functionName: 'handle', layer: 'controller', depth: 2, filePath: 'src/QuestionController.java', via: SERVICE_FN }),
+        node({
+          className: 'QuestionService',
+          functionName: 'ask',
+          layer: 'service',
+          depth: 1,
+          filePath: 'src/QuestionService.java',
+          via: FLAG_FN,
+        }),
+        node({
+          className: 'QuestionController',
+          functionName: 'handle',
+          layer: 'controller',
+          depth: 2,
+          filePath: 'src/QuestionController.java',
+          via: SERVICE_FN,
+        }),
       ],
       flow: [
-        node({ className: 'QuestionRepository', functionName: 'save', layer: 'repository', depth: 1, filePath: 'src/QuestionRepository.java', via: SERVICE_FN }),
+        node({
+          className: 'QuestionRepository',
+          functionName: 'save',
+          layer: 'repository',
+          depth: 1,
+          filePath: 'src/QuestionRepository.java',
+          via: SERVICE_FN,
+        }),
       ],
       callees: [],
     },
@@ -88,7 +111,9 @@ describe('buildDependencyRadar', () => {
   it('links each caller to the node it was reached from, not just to the flag function', () => {
     const { edges } = buildDependencyRadar([dependency], { focus: 'ai_answer_enabled' });
     const pairs = edges.map((edge) => `${edge.source} -> ${edge.target}`);
-    expect(pairs).toContain(`caller:src/QuestionService.java#QuestionService#ask -> function:${FLAG_FN}`);
+    expect(pairs).toContain(
+      `caller:src/QuestionService.java#QuestionService#ask -> function:${FLAG_FN}`,
+    );
     expect(pairs).toContain(
       'caller:src/QuestionController.java#QuestionController#handle -> caller:src/QuestionService.java#QuestionService#ask',
     );
@@ -103,8 +128,13 @@ describe('buildDependencyRadar', () => {
     const { edges } = buildDependencyRadar([dependency], { focus: 'ai_answer_enabled' });
     const inferred = edges.filter((edge) => edge.inferred);
     expect(inferred).toHaveLength(1);
-    expect(inferred[0]).toMatchObject({ source: 'flag:ai_answer_enabled', target: 'related:src/Question.java#Question' });
-    expect(edges.filter((edge) => !edge.inferred && edge.target.startsWith('related:'))).toEqual([]);
+    expect(inferred[0]).toMatchObject({
+      source: 'flag:ai_answer_enabled',
+      target: 'related:src/Question.java#Question',
+    });
+    expect(edges.filter((edge) => !edge.inferred && edge.target.startsWith('related:'))).toEqual(
+      [],
+    );
   });
 
   it('keeps the overview small: every flag, nearest callers only', () => {
@@ -118,7 +148,10 @@ describe('buildDependencyRadar', () => {
   });
 
   it('shares one node when two flags are checked in the same function', () => {
-    const twin: FlagDependency = { ...other, sites: [{ ...other.sites[0]!, enclosingFunction: 'isAiAnswerEnabled' }] };
+    const twin: FlagDependency = {
+      ...other,
+      sites: [{ ...other.sites[0]!, enclosingFunction: 'isAiAnswerEnabled' }],
+    };
     const layout = buildDependencyRadar([dependency, twin]);
     expect(layout.nodes.filter((entry) => entry.kind === 'function')).toHaveLength(1);
   });

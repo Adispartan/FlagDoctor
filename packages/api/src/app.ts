@@ -1,9 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
-import cors from '@fastify/cors';
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
-import { DEFAULT_GROQ_MODEL, FlagsmithDiscovery, type FetchLike } from '@flagdoctor/core';
+import { DEFAULT_GROQ_MODEL, FlagsmithDiscovery, type FetchLike } from '@flagdoctor/core/server';
 import type { ApiConfig } from './config.js';
 import { isOAuthEnabled } from './config.js';
 import {
@@ -20,9 +18,10 @@ import {
   exchangeAuthorizationCode,
   fetchProviderIdentity,
   fetchProviderRepositories,
+  ProviderAuthError,
 } from './oauth.js';
-import { cloneRepository, type CloneRepository } from './remote-source.js';
-import { registerScanRoutes } from './scan-routes.js';
+import { createHttpApp, type HttpApp, type HttpReply, type HttpRequest } from './http.js';
+import { registerScanRoutes, type ServerScanContext } from './scan-routes.js';
 import type { Store, User, Workspace, Role, OAuthProvider } from './store-types.js';
 
 const SESSION_COOKIE = 'fd_session';
@@ -34,13 +33,15 @@ class HttpError extends Error {
   constructor(
     readonly statusCode: number,
     message: string,
+    /** Stable machine-readable reason the web app can branch on. */
+    readonly code: string = 'request_failed',
   ) {
     super(message);
   }
 }
 
-function fail(statusCode: number, message: string): never {
-  throw new HttpError(statusCode, message);
+function fail(statusCode: number, message: string, code?: string): never {
+  throw new HttpError(statusCode, message, code);
 }
 
 function parseCookies(header: string | undefined): Record<string, string> {
@@ -53,7 +54,7 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return result;
 }
 
-function cookieValue(request: FastifyRequest, name: string): string | undefined {
+function cookieValue(request: HttpRequest, name: string): string | undefined {
   return parseCookies(request.headers.cookie)[name];
 }
 
@@ -71,15 +72,15 @@ function bodyOf<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   return schema.parse(body);
 }
 
-function paramsOf(request: FastifyRequest): Record<string, string> {
+function paramsOf(request: HttpRequest): Record<string, string> {
   return request.params as Record<string, string>;
 }
 
-function queryOf(request: FastifyRequest): Record<string, string | undefined> {
+function queryOf(request: HttpRequest): Record<string, string | undefined> {
   return request.query as Record<string, string | undefined>;
 }
 
-function param(request: FastifyRequest, name: string): string {
+function param(request: HttpRequest, name: string): string {
   const value = paramsOf(request)[name];
   if (!value) fail(400, `Missing ${name}`);
   return value;
@@ -89,21 +90,14 @@ export interface AppOptions {
   readonly config: ApiConfig;
   readonly store: Store;
   readonly fetchImpl?: FetchLike;
-  /** Injectable for tests; production clones with the server-side OAuth token. */
-  readonly cloneRepository?: CloneRepository;
+  /** Node-only server-side scans (local folders, git clones); omitted on Cloudflare Workers. */
+  readonly registerServerScans?: (context: ServerScanContext) => void;
 }
 
-export function buildApp(options: AppOptions): FastifyInstance {
+export function buildApp(options: AppOptions): HttpApp {
   const { config, store } = options;
-  const app = Fastify({ logger: false });
-
   // Cookie-based auth needs credentialed requests from the configured web origin.
-  // An array (not a static string) makes the plugin validate the request Origin.
-  void app.register(cors, {
-    origin: [config.webOrigin],
-    credentials: true,
-    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  });
+  const app = createHttpApp({ corsOrigin: config.webOrigin });
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {
@@ -113,9 +107,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       return;
     }
     if (error instanceof HttpError) {
-      reply
-        .code(error.statusCode)
-        .send({ error: { code: 'request_failed', message: error.message } });
+      reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
       return;
     }
     const candidate =
@@ -128,7 +120,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       .send({ error: { code: 'internal_error', message: 'Request could not be completed' } });
   });
 
-  async function requireAuth(request: FastifyRequest): Promise<User> {
+  async function requireAuth(request: HttpRequest): Promise<User> {
     const token = cookieValue(request, SESSION_COOKIE);
     if (!token) fail(401, 'Sign in required');
     const session = await store.findSessionByTokenHash(hashToken(token));
@@ -140,7 +132,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     return user;
   }
 
-  function requireCsrf(request: FastifyRequest): void {
+  function requireCsrf(request: HttpRequest): void {
     const header = request.headers['x-csrf-token'];
     const cookie = cookieValue(request, CSRF_COOKIE);
     const provided = Array.isArray(header) ? header[0] : header;
@@ -160,7 +152,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   }
 
   async function projectContext(
-    request: FastifyRequest,
+    request: HttpRequest,
     minimumRole: Role = 'member',
   ): Promise<{ workspaceId: string; projectId: string; user: User }> {
     const user = await requireAuth(request);
@@ -173,7 +165,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     return { workspaceId, projectId, user };
   }
 
-  async function issueSession(reply: FastifyReply, userId: string): Promise<string> {
+  async function issueSession(reply: HttpReply, userId: string): Promise<string> {
     const sessionToken = randomToken();
     const csrfToken = randomToken();
     const now = Date.now();
@@ -192,7 +184,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     return csrfToken;
   }
 
-  function clearSession(reply: FastifyReply): void {
+  function clearSession(reply: HttpReply): void {
     reply.header('Set-Cookie', [
       `${SESSION_COOKIE}=; Path=/; HttpOnly; Max-Age=0; SameSite=Lax`,
       `${CSRF_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`,
@@ -610,19 +602,48 @@ export function buildApp(options: AppOptions): FastifyInstance {
   );
 
   app.get('/api/v1/workspaces/:workspaceId/projects/:projectId/repositories', async (request) => {
-    const { projectId } = await projectContext(request);
+    const { workspaceId, projectId, user } = await projectContext(request);
     const { provider } = queryOf(request);
     if (provider !== 'github' && provider !== 'gitlab') fail(400, 'Unsupported provider');
     const connection = await store.findOAuthConnection(projectId, provider);
     if (!connection) fail(409, 'Connect the provider first');
-    const token = decryptSecret(connection.encryptedToken, config.credentialEncryptionKey);
-    const repositories = await fetchProviderRepositories(
-      config,
-      provider,
-      token,
-      options.fetchImpl,
-    );
-    return { repositories };
+    const label = provider === 'github' ? 'GitHub' : 'GitLab';
+    const reconnect = async (reason: string): Promise<never> => {
+      // The saved token is unusable: retire it so the UI offers "Connect" instead of failing again.
+      await store.revokeOAuthConnection(projectId, provider);
+      await store.createAuditEvent({
+        workspaceId,
+        actorId: user.id,
+        eventType: 'oauth.expired',
+        targetType: 'project',
+        targetId: projectId,
+        metadata: { provider, reason },
+      });
+      return fail(
+        409,
+        `${label} no longer accepts the saved connection (it was revoked or expired). Reconnect ${label} to continue.`,
+        'oauth_reauth_required',
+      );
+    };
+
+    let token: string;
+    try {
+      token = decryptSecret(connection.encryptedToken, config.credentialEncryptionKey);
+    } catch {
+      return reconnect('undecryptable');
+    }
+    try {
+      return {
+        repositories: await fetchProviderRepositories(config, provider, token, options.fetchImpl),
+      };
+    } catch (error) {
+      if (error instanceof ProviderAuthError) return reconnect('rejected');
+      return fail(
+        502,
+        `Could not list ${label} repositories right now. Try again in a moment.`,
+        'provider_unavailable',
+      );
+    }
   });
 
   app.post('/api/v1/workspaces/:workspaceId/projects/:projectId/codebases', async (request) => {
@@ -704,6 +725,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
       },
       // Whether AI analysis is available. The key itself never leaves the server.
       ai: { configured: config.groqApiKey !== '', model: config.groqModel || DEFAULT_GROQ_MODEL },
+      // Server-side scans of local/git codebases need Node; the Worker build reports false.
+      serverScans: options.registerServerScans !== undefined,
     };
   });
 
@@ -832,7 +855,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     config,
     store,
     fetchImpl: options.fetchImpl,
-    cloneRepository: options.cloneRepository ?? cloneRepository,
+    registerServerScans: options.registerServerScans,
     fail,
     bodyOf,
     param,

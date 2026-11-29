@@ -1158,3 +1158,33 @@
     transition: none !important;
   }
 }
+
+/* Refresh a provider's saved OAuth token without leaving the drawer's context. */
+.repo-resync {
+  margin-left: 8px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.repo-resync:hover:not(:disabled),
+.repo-resync:focus-visible {
+  color: var(--accent-text);
+  border-color: var(--accent-strong);
+}
+.repo-resync:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.repo-provider-head .repo-provider-count + .repo-resync {
+  margin-left: 8px;
+}
+.repo-provider-head .repo-resync:first-of-type:last-child {
+  margin-left: auto;
+}

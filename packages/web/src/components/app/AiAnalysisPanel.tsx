@@ -9,8 +9,7 @@ import { SeverityBadge } from './ui.js';
 function AiFinding({ finding }: { readonly finding: Finding }) {
   return (
     <li className="ai-finding">
-      <SeverityBadge severity={finding.severity} />{' '}
-      <strong>{finding.flagName ?? 'General'}</strong>
+      <SeverityBadge severity={finding.severity} /> <strong>{finding.flagName ?? 'General'}</strong>
       {finding.filePath && <span className="panel-meta"> · {finding.filePath}</span>}
       <p>{finding.message}</p>
       {finding.suggestion && <p className="ai-suggestion">→ {finding.suggestion}</p>}
@@ -50,7 +49,9 @@ export function AiAnalysisPanel({ scan }: { readonly scan: StoredScan }) {
       <div className="panel-head">
         <h2>AI analysis</h2>
         <span className="panel-meta">
-          {analysis ? `${analysis.model} · ${new Date(analysis.analyzedAt).toLocaleString()}` : ai.model}
+          {analysis
+            ? `${analysis.model} · ${new Date(analysis.analyzedAt).toLocaleString()}`
+            : ai.model}
         </span>
       </div>
 
@@ -67,8 +68,8 @@ export function AiAnalysisPanel({ scan }: { readonly scan: StoredScan }) {
             </ul>
           )}
           <p className="form-hint">
-            AI findings are low-confidence hints from a language model, never CI-blocking. Verify them
-            against the code before acting.
+            AI findings are low-confidence hints from a language model, never CI-blocking. Verify
+            them against the code before acting.
           </p>
         </>
       ) : (
@@ -86,7 +87,11 @@ export function AiAnalysisPanel({ scan }: { readonly scan: StoredScan }) {
           disabled={!canRun || running}
           onClick={() => void run()}
         >
-          {running ? 'Analyzing… (can take a minute)' : analysis ? 'Re-run AI analysis' : 'Analyze with AI'}
+          {running
+            ? 'Analyzing… (can take a minute)'
+            : analysis
+              ? 'Re-run AI analysis'
+              : 'Analyze with AI'}
         </button>
         <span className="form-hint">
           Or from your terminal: <code>flagdoctor analyze --env {scan.report.environment}</code>
@@ -99,7 +104,9 @@ export function AiAnalysisPanel({ scan }: { readonly scan: StoredScan }) {
         </p>
       )}
       {scan.report.status === 'failed' && (
-        <p className="form-hint">This scan failed, so there is nothing to analyze. Run a new scan.</p>
+        <p className="form-hint">
+          This scan failed, so there is nothing to analyze. Run a new scan.
+        </p>
       )}
       {error && (
         <p className="field-error" role="alert">

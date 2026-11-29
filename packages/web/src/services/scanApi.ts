@@ -45,7 +45,11 @@ export async function loadScan(scanId: string): Promise<StoredScan | null> {
     if (stored) reportCache.set(scanId, stored);
     return stored;
   } catch (error) {
-    if (error instanceof Error && 'status' in error && (error as { status: number }).status === 404) {
+    if (
+      error instanceof Error &&
+      'status' in error &&
+      (error as { status: number }).status === 404
+    ) {
       return null;
     }
     throw error;
@@ -53,8 +57,7 @@ export async function loadScan(scanId: string): Promise<StoredScan | null> {
 }
 
 export type ImportOutcome =
-  | { readonly ok: true; readonly scanId: string }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly scanId: string } | { readonly ok: false; readonly error: string };
 
 /** Validates a CLI `--format json` report in the browser, then stores it on the server. */
 export async function importReportToServer(text: string): Promise<ImportOutcome> {
@@ -70,7 +73,11 @@ export async function importReportToServer(text: string): Promise<ImportOutcome>
   }
   const active = await project();
   if (!active) return { ok: false, error: 'Create a project first (Settings → onboarding).' };
-  const { scan } = await api.importScan(active.workspaceId, active.projectId, report.data satisfies ScanReport);
+  const { scan } = await api.importScan(
+    active.workspaceId,
+    active.projectId,
+    report.data satisfies ScanReport,
+  );
   return { ok: true, scanId: scan.id };
 }
 
@@ -85,7 +92,10 @@ export async function removeScan(scanId: string): Promise<void> {
 export async function runServerScan(environment: string, codebaseId?: string): Promise<string> {
   const active = await project();
   if (!active) throw new Error('Create a project first.');
-  const { scan } = await api.runScan(active.workspaceId, active.projectId, { environment, codebaseId });
+  const { scan } = await api.runScan(active.workspaceId, active.projectId, {
+    environment,
+    codebaseId,
+  });
   return scan.id;
 }
 

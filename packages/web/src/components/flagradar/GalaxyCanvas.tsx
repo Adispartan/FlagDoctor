@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { PlusButton } from '../ui/PlusButton.js';
 import { edgeCurve, nodeRadius, type GalaxyLayout, type GalaxyNode } from './galaxy.js';
 
 interface GalaxyCanvasProps {
@@ -23,6 +22,26 @@ function clamp(value: number, min: number, max: number): number {
 
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** Smallest zoom the user can reach; low enough to fit a large project in one view. */
+export const MIN_ZOOM = 0.15;
+export const MAX_ZOOM = 1.6;
+
+/**
+ * Labels are drawn in graph units, so zooming out shrinks them with everything else. This scale
+ * grows their size as the graph shrinks, keeping them near a fixed size on screen.
+ */
+export function labelScale(zoom: number): number {
+  return clamp(1 / zoom, 1, 2.4);
+}
+
+/** Flag names get shorter as the graph gets denser so neighbouring labels do not collide. */
+export function flagLabelLimit(zoom: number): number {
+  if (zoom < 0.3) return 12;
+  if (zoom < 0.5) return 16;
+  if (zoom < 0.75) return 20;
+  return 24;
 }
 
 function safeId(id: string): string {
@@ -52,6 +71,8 @@ export function GalaxyCanvas({
   onSelect,
 }: GalaxyCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const nativeFullscreenRef = useRef(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const zoomRef = useRef(1);
   const [viewport, setViewport] = useState({ width: 1000, height: 620 });
@@ -59,7 +80,7 @@ export function GalaxyCanvas({
   const [pan, setPan] = useState({ x: 0, y: 0 });
 
   const setZoom = (value: number): void => {
-    const next = clamp(value, 0.35, 1.6);
+    const next = clamp(value, MIN_ZOOM, MAX_ZOOM);
     zoomRef.current = next;
     setZoomState(next);
   };
@@ -79,7 +100,7 @@ export function GalaxyCanvas({
     if (viewport.width <= 0 || viewport.height <= 0) return;
     const scale = clamp(
       Math.min((viewport.width - 96) / layout.width, (viewport.height - 96) / layout.height),
-      0.35,
+      MIN_ZOOM,
       1.25,
     );
     setZoom(scale);
@@ -105,6 +126,51 @@ export function GalaxyCanvas({
     });
   }, [cameraTarget, viewport.width, viewport.height]);
 
+  // Full screen: the browser's native mode when allowed, otherwise a CSS overlay that fills the window.
+  const exitFullscreen = (): void => {
+    if (nativeFullscreenRef.current && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+    nativeFullscreenRef.current = false;
+    setFullscreen(false);
+  };
+  const enterFullscreen = (): void => {
+    setFullscreen(true);
+    const element = containerRef.current;
+    if (!element?.requestFullscreen) return;
+    element
+      .requestFullscreen()
+      .then(() => {
+        nativeFullscreenRef.current = true;
+      })
+      .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    const onChange = (): void => {
+      // The user left native full screen with Esc or the browser UI.
+      if (!document.fullscreenElement && nativeFullscreenRef.current) {
+        nativeFullscreenRef.current = false;
+        setFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') exitFullscreen();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [fullscreen]);
+
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>): void => {
     dragRef.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -124,11 +190,21 @@ export function GalaxyCanvas({
       )
     : [];
   const byId = new Map(layout.nodes.map((node) => [node.id, node]));
+  const selectedNode = selectedId ? (byId.get(selectedId) ?? null) : null;
+  const ls = labelScale(zoom);
+  const flagChars = flagLabelLimit(zoom);
+  /** Font and halo sizes in graph units that stay readable at any zoom. */
+  const labelStyle = (px: number) => ({ fontSize: px * ls, strokeWidth: 3 * ls });
 
   return (
-    <div className="fr-canvas-wrap" ref={containerRef}>
-      <div className="fr-canvas-toolbar">
-        <PlusButton ariaLabel="Zoom in" onClick={() => setZoom(zoom + 0.15)} />
+    <div
+      className={fullscreen ? 'fr-canvas-wrap fr-canvas-fullscreen' : 'fr-canvas-wrap'}
+      ref={containerRef}
+    >
+      <div className="fr-canvas-toolbar" role="toolbar" aria-label="Graph view controls">
+        <button type="button" onClick={() => setZoom(zoom + 0.15)} aria-label="Zoom in">
+          +
+        </button>
         <button type="button" onClick={() => setZoom(zoom - 0.15)} aria-label="Zoom out">
           −
         </button>
@@ -136,6 +212,35 @@ export function GalaxyCanvas({
           Fit
         </button>
         <span>{Math.round(zoom * 100)}%</span>
+        <button
+          type="button"
+          className="fr-fullscreen-button"
+          onClick={fullscreen ? exitFullscreen : enterFullscreen}
+          aria-pressed={fullscreen}
+          aria-label={fullscreen ? 'Exit full screen' : 'Enter full screen'}
+          title={fullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            {fullscreen ? (
+              <path
+                d="M8 3v3.5A1.5 1.5 0 0 1 6.5 8H3m14 0h-3.5A1.5 1.5 0 0 1 12 6.5V3m0 14v-3.5a1.5 1.5 0 0 1 1.5-1.5H17M3 12h3.5A1.5 1.5 0 0 1 8 13.5V17"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : (
+              <path
+                d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8m4 0h3.5A1.5 1.5 0 0 1 17 4.5V8m0 4v3.5a1.5 1.5 0 0 1-1.5 1.5H12M8 17H4.5A1.5 1.5 0 0 1 3 15.5V12"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+          </svg>
+          <span>{fullscreen ? 'Exit' : 'Full screen'}</span>
+        </button>
       </div>
 
       <svg
@@ -293,11 +398,17 @@ export function GalaxyCanvas({
                     <text
                       className="fr-node-title fr-flag-title"
                       textAnchor="middle"
-                      y={radius + 22}
+                      y={radius + 12 + 12 * ls}
+                      style={labelStyle(11.5)}
                     >
-                      {truncate(node.label, 24)}
+                      {truncate(node.label, flagChars)}
                     </text>
-                    <text className="fr-node-sub" textAnchor="middle" y={radius + 38}>
+                    <text
+                      className="fr-node-sub"
+                      textAnchor="middle"
+                      y={radius + 14 + 24 * ls}
+                      style={labelStyle(9)}
+                    >
                       {node.references} refs · {node.files} files
                     </text>
                   </>
@@ -383,6 +494,17 @@ export function GalaxyCanvas({
             </small>
           )}
         </div>
+      )}
+
+      {fullscreen && selectedNode && (
+        <div className="fr-fullscreen-card" role="status">
+          <span>{selectedNode.kind}</span>
+          <strong>{selectedNode.label}</strong>
+          <small>{selectedNode.sublabel}</small>
+        </div>
+      )}
+      {fullscreen && (
+        <p className="fr-fullscreen-hint">Esc to exit · scroll to zoom · drag to pan</p>
       )}
 
       <svg

@@ -13,6 +13,7 @@ import type { AuthStatus } from './types.js';
 interface AuthContextValue {
   readonly status: AuthStatus;
   readonly markAuthenticated: () => void;
+  readonly markAnonymous: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -38,7 +39,11 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
   }, []);
 
   const markAuthenticated = useCallback(() => setStatus('authenticated'), []);
-  const value = useMemo(() => ({ status, markAuthenticated }), [status, markAuthenticated]);
+  const markAnonymous = useCallback(() => setStatus('anonymous'), []);
+  const value = useMemo(
+    () => ({ status, markAuthenticated, markAnonymous }),
+    [status, markAuthenticated, markAnonymous],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

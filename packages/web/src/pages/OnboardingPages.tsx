@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/app/ui.js';
 import { HamsterLoader } from '../components/ui/HamsterLoader.js';
 import { rememberActiveProject } from '../services/activeProject.js';
+import { OAUTH_RETURN_KEY } from '../services/repositoryApi.js';
 import {
   api,
   ApiError,
@@ -181,6 +182,21 @@ export function ProjectOnboardingPage() {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const connected = params.get('connected');
+
+  // An OAuth flow started elsewhere (for example "Reconnect" on Repositories) returns there.
+  useEffect(() => {
+    if (!connected) return;
+    let back: string | null = null;
+    try {
+      back = window.sessionStorage.getItem(OAUTH_RETURN_KEY);
+      window.sessionStorage.removeItem(OAUTH_RETURN_KEY);
+    } catch {
+      back = null;
+    }
+    if (back && back.startsWith('/')) {
+      navigate(`${back}?connected=${encodeURIComponent(connected)}`, { replace: true });
+    }
+  }, [connected, navigate]);
 
   const loadSummary = useCallback(async () => {
     if (!workspaceId || !projectId) return;

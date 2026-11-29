@@ -49,6 +49,7 @@ describe('remote repository service', () => {
       provider: 'github',
       repositories: [{ id: '10', fullName: 'acme/shop' }],
       error: null,
+      needsReconnect: false,
     });
     expect(api.repositories).toHaveBeenCalledWith('w1', 'p1', 'github');
   });
@@ -68,6 +69,36 @@ describe('remote repository service', () => {
 
     expect(groups.map((group) => group.provider)).toEqual(['github', 'gitlab']);
     expect(groups[1]?.error).toBe('Provider API unavailable');
+  });
+
+  it('flags a provider that needs to be reconnected, keeping the server message', async () => {
+    vi.mocked(api.summary).mockResolvedValue({
+      oauth: [{ provider: 'github', providerAccountId: '1', revoked: false }],
+    } as never);
+    vi.mocked(api.repositories).mockRejectedValueOnce(
+      new ApiError(409, 'oauth_reauth_required', 'GitHub no longer accepts the saved connection.'),
+    );
+
+    const [group] = await loadRemoteRepositories();
+
+    expect(group).toMatchObject({
+      provider: 'github',
+      repositories: [],
+      needsReconnect: true,
+      error: 'GitHub no longer accepts the saved connection.',
+    });
+  });
+
+  it('does not ask to reconnect for ordinary provider failures', async () => {
+    vi.mocked(api.summary).mockResolvedValue({
+      oauth: [{ provider: 'github', providerAccountId: '1', revoked: false }],
+    } as never);
+    vi.mocked(api.repositories).mockRejectedValueOnce(
+      new ApiError(502, 'provider_unavailable', 'Could not list GitHub repositories right now.'),
+    );
+
+    const [group] = await loadRemoteRepositories();
+    expect(group?.needsReconnect).toBe(false);
   });
 
   it('saves provider-aware codebase selections', async () => {

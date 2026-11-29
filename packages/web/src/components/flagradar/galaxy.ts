@@ -362,11 +362,18 @@ export function buildGalaxy(dependencies: readonly FlagDependency[]): GalaxyDraf
   return draft;
 }
 
+/**
+ * Rings are ellipses, wider than tall, because the canvas is. A circle forced "Fit" to shrink
+ * the whole graph to the canvas height, which made every label tiny.
+ */
+export const RING_ASPECT_X = 1.45;
+export const RING_ASPECT_Y = 0.85;
+
 function initialPosition(node: DraftNode, index: number, count: number): { x: number; y: number } {
   const angle = (index / Math.max(1, count)) * Math.PI * 2 + hash(node.id) * 0.35;
   const radius =
     node.kind === 'flag'
-      ? Math.max(140, count * 36)
+      ? Math.max(170, count * 40)
       : node.kind === 'check'
         ? 260
         : node.kind === 'function'
@@ -380,7 +387,53 @@ function initialPosition(node: DraftNode, index: number, count: number): { x: nu
                 : node.kind === 'repository'
                   ? 690
                   : 760;
-  return { x: 800 + Math.cos(angle) * radius, y: 480 + Math.sin(angle) * radius };
+  return {
+    x: 800 + Math.cos(angle) * radius * RING_ASPECT_X,
+    y: 480 + Math.sin(angle) * radius * RING_ASPECT_Y,
+  };
+}
+
+/** Space a flag needs: its name and "refs · files" line sit below the node, so labels are wide. */
+export const FLAG_LABEL_WIDTH = 250;
+export const FLAG_LABEL_HEIGHT = 92;
+
+/**
+ * Pushes flags apart until no two labels overlap: their boxes must be separated either
+ * horizontally or vertically. Deterministic (stable order, no randomness).
+ */
+export function separateFlagLabels(
+  nodes: readonly DraftNode[],
+  positions: Map<string, { x: number; y: number }>,
+  passes = 120,
+): void {
+  const flags = nodes.filter((node) => node.kind === 'flag').map((node) => node.id);
+  for (let pass = 0; pass < passes; pass += 1) {
+    let moved = false;
+    for (let first = 0; first < flags.length; first += 1) {
+      for (let second = first + 1; second < flags.length; second += 1) {
+        const a = positions.get(flags[first]!);
+        const b = positions.get(flags[second]!);
+        if (!a || !b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const overlapX = FLAG_LABEL_WIDTH - Math.abs(dx);
+        const overlapY = FLAG_LABEL_HEIGHT - Math.abs(dy);
+        if (overlapX <= 0 || overlapY <= 0) continue;
+        moved = true;
+        // Resolve along the axis that needs the smaller move.
+        if (overlapX <= overlapY) {
+          const direction = dx === 0 ? (first % 2 === 0 ? 1 : -1) : Math.sign(dx);
+          a.x -= (direction * overlapX) / 2;
+          b.x += (direction * overlapX) / 2;
+        } else {
+          const direction = dy === 0 ? (first % 2 === 0 ? 1 : -1) : Math.sign(dy);
+          a.y -= (direction * overlapY) / 2;
+          b.y += (direction * overlapY) / 2;
+        }
+      }
+    }
+    if (!moved) return;
+  }
 }
 
 function bucketOf(node: DraftNode): string {
@@ -486,6 +539,7 @@ function networkLayout(drafts: Map<string, DraftNode>, edges: GalaxyEdge[]): Gal
     });
   }
   relax(nodes, edges, positions, 70);
+  separateFlagLabels(nodes, positions);
   return finalize(drafts, edges, positions);
 }
 

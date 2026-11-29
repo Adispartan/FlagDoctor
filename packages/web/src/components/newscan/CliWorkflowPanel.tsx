@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { CopyButton } from '../app/ui.js';
+import { CLI_BIN, CLI_INSTALL_COMMAND, cliLoginCommand } from '../../services/cliCommands.js';
 import { buildScanCommand } from './helpers.js';
 
 interface CliWorkflowPanelProps {
@@ -10,11 +11,11 @@ interface CliWorkflowPanelProps {
 export function CliWorkflowPanel({ environment, smokeTestUrl }: CliWorkflowPanelProps) {
   const alias = environment || 'production';
   const commands = [
-    { label: 'Install workspace dependencies', command: 'npm install' },
-    { label: 'Authorize this CLI in the browser', command: 'npm run flagdoctor -- login' },
-    { label: 'Prefill config from the active project', command: 'npm run flagdoctor -- init' },
+    { label: 'Install the CLI', command: CLI_INSTALL_COMMAND },
+    { label: 'Authorize this CLI in the browser', command: cliLoginCommand() },
+    { label: 'Prefill config from the active project', command: `${CLI_BIN} init` },
     { label: 'Run the scan in your repository root', command: buildScanCommand(alias) },
-    { label: 'Inspect the flag impact map', command: `npm run flagdoctor -- graph --env ${alias}` },
+    { label: 'Inspect the flag impact map', command: `${CLI_BIN} graph --env ${alias}` },
   ];
 
   return (

@@ -82,7 +82,7 @@ export function parseApiConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig 
       scopes: blank(env.GITLAB_OAUTH_SCOPES) ?? 'read_user read_repository',
     },
     bootstrapToken: blank(env.FLAGDOCTOR_BOOTSTRAP_TOKEN) ?? '',
-    scanRoot: blank(env.FLAGDOCTOR_SCAN_ROOT) ?? process.cwd(),
+    scanRoot: blank(env.FLAGDOCTOR_SCAN_ROOT) ?? '.',
     groqApiKey: blank(env.GROQ_API_KEY) ?? '',
     groqModel: blank(env.GROQ_MODEL) ?? '',
   });

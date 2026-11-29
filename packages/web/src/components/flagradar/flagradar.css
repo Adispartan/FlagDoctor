@@ -1223,3 +1223,120 @@
     transition: none !important;
   }
 }
+
+/* ------------------- readable labels, toolbar and full screen ------------------- */
+
+/* A halo in the canvas colour keeps labels legible over edges and neighbouring nodes. */
+.fr-node-title,
+.fr-node-sub {
+  paint-order: stroke;
+  stroke: var(--fr-canvas);
+  stroke-linejoin: round;
+}
+.fr-node-title {
+  font-size: 11px;
+}
+.fr-node-sub {
+  font-size: 9px;
+}
+
+.fr-canvas-toolbar {
+  gap: 4px;
+  padding: 5px;
+  box-shadow: var(--shadow);
+}
+.fr-canvas-toolbar button {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 1;
+}
+.fr-canvas-toolbar span {
+  min-width: 38px;
+  text-align: center;
+  font-size: 10px;
+}
+.fr-canvas-toolbar .fr-fullscreen-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fr-fullscreen-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.fr-canvas-wrap.fr-canvas-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  height: 100vh;
+  border-radius: 0;
+}
+.fr-canvas-wrap:fullscreen {
+  height: 100vh;
+  border-radius: 0;
+}
+.fr-canvas-fullscreen .fr-minimap {
+  width: 220px;
+  height: 140px;
+}
+.fr-fullscreen-card {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 320px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: var(--shadow);
+}
+.fr-fullscreen-card span {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+.fr-fullscreen-card strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.fr-fullscreen-card small {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.fr-fullscreen-hint {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  z-index: 4;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* Slightly smaller node text so neighbouring labels keep clear of each other. */
+.fr-node-title {
+  font-size: 10px;
+}
+.fr-node-sub {
+  font-size: 8.5px;
+}

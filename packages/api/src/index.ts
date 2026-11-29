@@ -1,10 +1,12 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadEnvFile } from '@flagdoctor/core';
+import { serve, type ServerType } from '@hono/node-server';
 import { buildApp } from './app.js';
 import { parseApiConfig } from './config.js';
 import { createDbPool } from './db.js';
 import { PostgresStore } from './postgres-store.js';
+import { createServerScanRegistrar } from './server-scans.js';
 
 /** Phase label retained from the foundation scaffold. */
 export const API_PHASE = 'foundation' as const;
@@ -25,15 +27,28 @@ export async function startServer(): Promise<void> {
   const config = parseApiConfig();
   const pool = createDbPool(config.databaseUrl);
   const store = new PostgresStore(pool);
-  const app = buildApp({ config, store });
+  const app = buildApp({
+    config,
+    store,
+    registerServerScans: createServerScanRegistrar(),
+  });
 
+  let server: ServerType | undefined;
   const shutdown = async (): Promise<void> => {
-    await app.close();
+    await new Promise<void>((resolve) => {
+      if (!server) return resolve();
+      server.close(() => resolve());
+    });
     await pool.end();
   };
 
   try {
-    await app.listen({ port: config.port, host: config.host });
+    await new Promise<void>((resolve, reject) => {
+      server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, () =>
+        resolve(),
+      );
+      server.once('error', reject);
+    });
   } catch (error) {
     await shutdown();
     throw error;

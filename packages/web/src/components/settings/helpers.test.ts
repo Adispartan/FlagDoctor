@@ -32,9 +32,9 @@ describe('settings helpers', () => {
   });
 
   it('uses only documented CLI commands', () => {
-    expect(CLI_COMMANDS.map((item) => item.command)).toContain('npm run flagdoctor -- login');
+    expect(CLI_COMMANDS.map((item) => item.command)).toContain('flagdoctor login');
     expect(CLI_COMMANDS.map((item) => item.command)).toContain(
-      'npm run flagdoctor -- analyze --env production',
+      'flagdoctor analyze --env production',
     );
     expect(CLI_COMMANDS.some((item) => item.command.includes('token'))).toBe(false);
   });

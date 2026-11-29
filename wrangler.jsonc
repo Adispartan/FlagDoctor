@@ -1,0 +1,21 @@
+{
+  // One Worker serves everything on a single hostname: the web app as static assets and the
+  // API under /api/*. Same origin means no CORS and host-only cookies keep working.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flagdoctor",
+  "main": "packages/api/src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "packages/web/site-dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    // Set these to your real URL after the first deploy (see docs/DEPLOY_CLOUDFLARE.md).
+    "WEB_ORIGIN": "https://flagdoctor.varadpundlik.workers.dev",
+    "API_PUBLIC_URL": "https://flagdoctor.varadpundlik.workers.dev"
+  },
+  "observability": { "enabled": true }
+}

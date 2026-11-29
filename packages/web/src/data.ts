@@ -60,10 +60,10 @@ Flag name could not be resolved statically; no name was guessed.`,
 ];
 
 export const WORKFLOW_COMMANDS = [
-  'npm run flagdoctor -- init',
-  'npm run flagdoctor -- scan --env development',
-  'npm run flagdoctor -- scan --env production',
-  'npm run flagdoctor -- scan --env production --format json',
+  'flagdoctor init',
+  'flagdoctor scan --env development',
+  'flagdoctor scan --env production',
+  'flagdoctor scan --env production --format json',
 ] as const;
 
 export interface NodeDetail {

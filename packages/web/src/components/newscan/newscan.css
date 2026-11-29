@@ -137,9 +137,10 @@
 
 /* -------------------------------- layout --------------------------------- */
 
+/* The server-side scan is the primary workflow and spans the full content width. */
 .ns-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   align-items: start;
 }

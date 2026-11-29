@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike, ScanReport } from '@flagdoctor/core';
 import { buildApp } from './app.js';
+import { createServerScanRegistrar } from './server-scans.js';
 import { parseApiConfig } from './config.js';
 import { encryptSecret, randomToken } from './crypto.js';
 import { MemoryStore } from './memory-store.js';
@@ -156,7 +157,7 @@ async function setup(
     config: testConfig(options.groq && options.groq !== 'none' ? { GROQ_API_KEY: GROQ_KEY } : {}),
     store,
     fetchImpl: groq.fetchImpl,
-    cloneRepository: options.cloneRepository,
+    registerServerScans: createServerScanRegistrar(options.cloneRepository),
   });
 
   const signup = await app.inject({

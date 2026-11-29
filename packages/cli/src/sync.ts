@@ -50,7 +50,8 @@ export async function syncReport(
 ): Promise<SyncState> {
   if (deps.enabled === false) return { kind: 'skipped', reason: 'disabled with --no-sync' };
   const credential = await readCliCredential(deps.env);
-  if (!credential) return { kind: 'skipped', reason: 'run `flagdoctor login` to sync reports to the dashboard' };
+  if (!credential)
+    return { kind: 'skipped', reason: 'run `flagdoctor login` to sync reports to the dashboard' };
   try {
     const response = await authorizedFetch(
       credential,
@@ -60,7 +61,7 @@ export async function syncReport(
     );
     if (!response.ok) return { kind: 'failed', reason: await failureReason(response) };
     const payload = (await response.json()) as { scan: { id: string } };
-    const web = (deps.env.FLAGDOCTOR_WEB_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+    const web = webBaseUrl(deps.env, credential.apiUrl);
     return { kind: 'synced', scanId: payload.scan.id, url: `${web}/scans/${payload.scan.id}` };
   } catch (error) {
     return {
@@ -75,7 +76,12 @@ export async function fetchProjectConfig(deps: SyncDeps): Promise<ProjectConfig 
   const credential = await readCliCredential(deps.env);
   if (!credential) return null;
   try {
-    const response = await authorizedFetch(credential, '/api/v1/cli/project-config', { method: 'GET' }, deps);
+    const response = await authorizedFetch(
+      credential,
+      '/api/v1/cli/project-config',
+      { method: 'GET' },
+      deps,
+    );
     return response.ok ? ((await response.json()) as ProjectConfig) : null;
   } catch {
     return null;
@@ -88,7 +94,8 @@ export async function pushProjectConfig(
   deps: SyncDeps,
 ): Promise<SyncState> {
   const credential = await readCliCredential(deps.env);
-  if (!credential) return { kind: 'skipped', reason: 'run `flagdoctor login` to save this setup to your project' };
+  if (!credential)
+    return { kind: 'skipped', reason: 'run `flagdoctor login` to save this setup to your project' };
   try {
     const response = await authorizedFetch(
       credential,
@@ -101,4 +108,15 @@ export async function pushProjectConfig(
   } catch (error) {
     return { kind: 'failed', reason: redact(errorMessage(error), [credential.token]) };
   }
+}
+
+/**
+ * Where the dashboard lives. Hosted FlagDoctor serves web and API on one origin, so the API URL
+ * is the web URL; only local development splits them across ports.
+ */
+export function webBaseUrl(env: NodeJS.ProcessEnv, apiUrl: string): string {
+  const explicit = env.FLAGDOCTOR_WEB_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(apiUrl);
+  return local ? 'http://localhost:5173' : apiUrl.replace(/\/+$/, '');
 }

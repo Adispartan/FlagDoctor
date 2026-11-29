@@ -16,3 +16,6 @@ secrets/
 *.log
 .DS_Store
 Thumbs.db
+dist-npm/
+.dev.vars
+!packages/web/.env.production

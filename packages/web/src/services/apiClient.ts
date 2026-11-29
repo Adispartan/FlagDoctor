@@ -47,11 +47,18 @@ export interface SummaryDto {
     readonly environments: EnvironmentMappingDto[];
   } | null;
   readonly oauth: Array<{ provider: string; providerAccountId: string; revoked: boolean }>;
-  readonly codebases: Array<{ id: string; provider: string; displayName: string; createdAt?: string }>;
+  readonly codebases: Array<{
+    id: string;
+    provider: string;
+    displayName: string;
+    createdAt?: string;
+  }>;
   readonly flagsmithSignupUrl: string;
   readonly oauthConfigured: { github: boolean; gitlab: boolean };
   /** Whether the server can run AI analysis (the key itself is never sent). */
   readonly ai?: { configured: boolean; model: string };
+  /** False on the hosted (Cloudflare) API, where the CLI does the scanning. */
+  readonly serverScans?: boolean;
 }
 
 export interface ScanSummaryDto {
@@ -243,10 +250,17 @@ export const api = {
     );
   },
 
-  deleteCodebase(workspaceId: string, projectId: string, codebaseId: string): Promise<{ ok: true }> {
-    return apiRequest(`${projectPath(workspaceId, projectId)}/codebases/${encodeURIComponent(codebaseId)}`, {
-      method: 'DELETE',
-    });
+  deleteCodebase(
+    workspaceId: string,
+    projectId: string,
+    codebaseId: string,
+  ): Promise<{ ok: true }> {
+    return apiRequest(
+      `${projectPath(workspaceId, projectId)}/codebases/${encodeURIComponent(codebaseId)}`,
+      {
+        method: 'DELETE',
+      },
+    );
   },
 
   listScans(workspaceId: string, projectId: string): Promise<{ scans: ScanSummaryDto[] }> {
@@ -262,23 +276,36 @@ export const api = {
   },
 
   deleteScan(workspaceId: string, projectId: string, scanId: string): Promise<{ ok: true }> {
-    return apiRequest(`${projectPath(workspaceId, projectId)}/scans/${encodeURIComponent(scanId)}`, {
-      method: 'DELETE',
-    });
+    return apiRequest(
+      `${projectPath(workspaceId, projectId)}/scans/${encodeURIComponent(scanId)}`,
+      {
+        method: 'DELETE',
+      },
+    );
   },
 
   analyzeScan(
     workspaceId: string,
     projectId: string,
     scanId: string,
-  ): Promise<{ scan: ScanSummaryDto; analysis: { model: string; summary: string; findings: number } }> {
-    return apiRequest(`${projectPath(workspaceId, projectId)}/scans/${encodeURIComponent(scanId)}/analyze`, {
-      method: 'POST',
-      body: '{}',
-    });
+  ): Promise<{
+    scan: ScanSummaryDto;
+    analysis: { model: string; summary: string; findings: number };
+  }> {
+    return apiRequest(
+      `${projectPath(workspaceId, projectId)}/scans/${encodeURIComponent(scanId)}/analyze`,
+      {
+        method: 'POST',
+        body: '{}',
+      },
+    );
   },
 
-  importScan(workspaceId: string, projectId: string, report: unknown): Promise<{ scan: ScanSummaryDto }> {
+  importScan(
+    workspaceId: string,
+    projectId: string,
+    report: unknown,
+  ): Promise<{ scan: ScanSummaryDto }> {
     return apiRequest(`${projectPath(workspaceId, projectId)}/scans/import`, {
       method: 'POST',
       body: jsonBody({ report }),

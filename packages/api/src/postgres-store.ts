@@ -1,4 +1,10 @@
-import { Pool, type QueryResultRow } from 'pg';
+/** Any pg-compatible pool: `pg` on Node, `@neondatabase/serverless` on Cloudflare Workers. */
+export interface SqlPool {
+  query(text: string, params?: unknown[]): Promise<{ rows: any[] }>; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+type QueryResultRow = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
 import type {
   AuditEvent,
   CliToken,
@@ -32,13 +38,13 @@ const SCAN_SUMMARY_COLUMNS = `id, project_id AS "projectId", created_by AS "crea
   created_at AS "createdAt"`;
 
 export class PostgresStore implements Store {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: SqlPool) {}
 
   private async query<T extends QueryResultRow>(
     text: string,
     params: unknown[] = [],
   ): Promise<T[]> {
-    return rows<T>(await this.pool.query<T>(text, params));
+    return rows<T>((await this.pool.query(text, params)) as { rows: T[] });
   }
 
   private async insertUser(user: User): Promise<void> {

@@ -77,9 +77,7 @@ export function ScanResultsPage() {
         <EmptyState
           title="No report for this identifier"
           description="The link may be stale, or the scan was deleted."
-          actions={
-            <AnimatedActionButton label="Back to Scan History" to="/scans" />
-          }
+          actions={<AnimatedActionButton label="Back to Scan History" to="/scans" />}
         />
       </>
     );
