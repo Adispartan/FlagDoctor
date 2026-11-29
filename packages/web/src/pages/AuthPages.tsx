@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.js';
+import { AuthNetworkBackground } from '../components/auth/AuthNetworkBackground.js';
 import AuthSwitch, { type AuthMode, type AuthSubmitValues } from '../components/ui/auth-switch.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { api, ApiError } from '../services/apiClient.js';
@@ -20,17 +21,27 @@ interface AuthPageProps {
 
 function AuthPage({ mode, error, busy, onSubmit, onModeChange }: AuthPageProps) {
   return (
-    <div style={{ position: 'relative', minHeight: '100vh' }}>
-      <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 30 }}>
-        <ThemeToggle />
+    <div
+      style={{
+        position: 'relative',
+        minHeight: '100vh',
+        background:
+          'radial-gradient(circle at 16% 18%, var(--hero-glow-2), transparent 46%), radial-gradient(circle at 84% 82%, var(--hero-glow-1), transparent 46%), var(--background)',
+      }}
+    >
+      <AuthNetworkBackground />
+      <div style={{ position: 'relative', zIndex: 1 }}>
+        <div style={{ position: 'fixed', top: 12, right: 12, zIndex: 30 }}>
+          <ThemeToggle />
+        </div>
+        <AuthSwitch
+          initialMode={mode}
+          error={error}
+          busy={busy}
+          onSubmit={onSubmit}
+          onModeChange={onModeChange}
+        />
       </div>
-      <AuthSwitch
-        initialMode={mode}
-        error={error}
-        busy={busy}
-        onSubmit={onSubmit}
-        onModeChange={onModeChange}
-      />
     </div>
   );
 }
