@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { HamsterLoader } from '../ui/HamsterLoader.js';
 import type { SummaryDto } from '../../services/apiClient.js';
 import type {
   RemoteProviderRepositories,
@@ -183,6 +184,7 @@ export function AddRepositoryDrawer({
                       className="repo-provider-loading"
                       aria-label={`Loading ${label} repositories`}
                     >
+                      <HamsterLoader size={4} className="fd-hamster-loader--centered" />
                       <span />
                       <span />
                       <span />

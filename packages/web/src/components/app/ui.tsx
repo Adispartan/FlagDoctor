@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { Finding, ScanReport } from '@flagdoctor/shared-types';
+import { HamsterLoader } from '../ui/HamsterLoader.js';
 
 export function PageHeader({
   eyebrow,
@@ -88,6 +89,7 @@ export function ErrorState({
 export function LoadingSkeleton({ rows = 4 }: { readonly rows?: number }) {
   return (
     <div className="skeleton" aria-label="Loading" role="status">
+      <HamsterLoader size={7} className="fd-hamster-loader--centered" />
       {Array.from({ length: rows }, (_, index) => (
         <span key={index} />
       ))}

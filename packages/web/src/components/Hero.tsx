@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { LINKS, NODE_DETAILS, type NodeDetail } from '../data.js';
 import { useInView } from '../hooks/useInView.js';
 import { useTheme } from '../theme/ThemeProvider.js';
+import { HamsterLoader } from './ui/HamsterLoader.js';
 
 const FlagNetwork3D = lazy(() => import('./FlagNetwork3D.js'));
 
@@ -58,7 +59,15 @@ export function Hero({ progress, reducedMotion }: HeroProps) {
       </div>
 
       <div className="hero-visual" style={visualStyle} ref={visualRef}>
-        <Suspense fallback={<div className="network-loading" aria-hidden="true" />}>
+        <Suspense
+          fallback={
+            <HamsterLoader
+              size={6}
+              label="Loading network visualization"
+              className="fd-hamster-loader--overlay"
+            />
+          }
+        >
           <FlagNetwork3D
             progress={reducedMotion ? 0 : progress}
             reducedMotion={reducedMotion}

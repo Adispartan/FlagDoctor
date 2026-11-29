@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BRIDGE_REFERENCES, type NodeDetail } from '../data.js';
 import type { Theme } from '../theme/storage.js';
+import { HamsterLoader } from './ui/HamsterLoader.js';
 
 interface BridgeScene3DProps {
   readonly progress: number;
@@ -372,7 +373,13 @@ export default function BridgeScene3D({
     <div className="bridge-stage">
       <div ref={mountRef} className="bridge-canvas" aria-hidden="true" />
       {supported === false && <BridgeFallback />}
-      {supported === null && <div className="network-loading" aria-hidden="true" />}
+      {supported === null && (
+        <HamsterLoader
+          size={5}
+          label="Checking 3D support"
+          className="fd-hamster-loader--overlay"
+        />
+      )}
       {hover && (
         <div className="bridge-tooltip" aria-hidden="true">
           {hover.rule} · {hover.flag}

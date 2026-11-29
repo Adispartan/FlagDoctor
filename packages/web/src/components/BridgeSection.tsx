@@ -3,6 +3,7 @@ import type { NodeDetail } from '../data.js';
 import { useInView } from '../hooks/useInView.js';
 import { useScrollProgress } from '../hooks/useScrollProgress.js';
 import { useTheme } from '../theme/ThemeProvider.js';
+import { HamsterLoader } from './ui/HamsterLoader.js';
 
 const BridgeScene3D = lazy(() => import('./BridgeScene3D.js'));
 
@@ -28,7 +29,15 @@ export function BridgeSection({ reducedMotion }: { readonly reducedMotion: boole
       </div>
 
       <div className="bridge-wrap" ref={sceneRef}>
-        <Suspense fallback={<div className="network-loading" aria-hidden="true" />}>
+        <Suspense
+          fallback={
+            <HamsterLoader
+              size={6}
+              label="Loading relationship bridge"
+              className="fd-hamster-loader--overlay"
+            />
+          }
+        >
           <BridgeScene3D
             progress={reducedMotion ? 0 : progress}
             reducedMotion={reducedMotion}

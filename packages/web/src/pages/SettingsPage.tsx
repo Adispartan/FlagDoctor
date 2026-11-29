@@ -13,6 +13,7 @@ import {
   type SettingsSectionLink,
 } from '../components/settings/index.js';
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
+import { HamsterLoader } from '../components/ui/HamsterLoader.js';
 import { ApiError, api, type SummaryDto } from '../services/apiClient.js';
 import { resolveActiveProject, type ActiveProject } from '../services/activeProject.js';
 import { useTheme } from '../theme/ThemeProvider.js';
@@ -128,6 +129,9 @@ export function SettingsPage() {
       <div className={className}>
         {header}
         <div className="st-layout" role="status" aria-label="Loading settings">
+          <div style={{ gridColumn: '1 / -1' }}>
+            <HamsterLoader size={7} className="fd-hamster-loader--centered" />
+          </div>
           <div className="st-nav">
             {SECTIONS.map((section) => (
               <div className="st-skeleton-line" key={section.id} />

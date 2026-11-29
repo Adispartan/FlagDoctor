@@ -30,6 +30,7 @@ import {
 } from '../components/flagradar/galaxy.js';
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
 import { useScans } from '../hooks/useScans.js';
+import { HamsterLoader } from '../components/ui/HamsterLoader.js';
 import '../components/flagradar/flagradar.css';
 
 const DEFAULT_RELATIONS: RelationToggles = {
@@ -260,6 +261,7 @@ export function FlagRadarPage() {
       <div className={className}>
         {header}
         <div className="fr-list-panel" aria-label="Loading graph">
+          <HamsterLoader size={7} className="fd-hamster-loader--centered" />
           <div className="fr-empty">Loading dependency data…</div>
         </div>
       </div>

@@ -11,6 +11,7 @@ import {
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
 import { PlusButton } from '../components/ui/PlusButton.js';
 import { AnimatedActionButton } from '../components/ui/AnimatedActionButton.js';
+import { HamsterLoader } from '../components/ui/HamsterLoader.js';
 import { ApiError, api, type SummaryDto } from '../services/apiClient.js';
 import { resolveActiveProject } from '../services/activeProject.js';
 import {
@@ -37,6 +38,7 @@ function messageOf(error: unknown, fallback: string): string {
 function RepositorySkeleton() {
   return (
     <div className="repo-skeleton" role="status" aria-label="Loading repositories">
+      <HamsterLoader size={7} className="fd-hamster-loader--centered" />
       <div className="repo-skeleton-block">
         <div className="repo-skeleton-line title" />
         <div className="repo-skeleton-metrics">

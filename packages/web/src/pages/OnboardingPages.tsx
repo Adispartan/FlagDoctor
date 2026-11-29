@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/app/ui.js';
+import { HamsterLoader } from '../components/ui/HamsterLoader.js';
 import { rememberActiveProject } from '../services/activeProject.js';
 import {
   api,
@@ -99,7 +100,12 @@ export function UserOnboardingPage() {
           </fieldset>
         </form>
       )}
-      {workspaces === null && !error && <p className="form-hint">Loading your workspace…</p>}
+      {workspaces === null && !error && (
+        <>
+          <HamsterLoader size={6} className="fd-hamster-loader--centered" />
+          <p className="form-hint">Loading your workspace…</p>
+        </>
+      )}
       {workspaces !== null && (
         <form className="app-panel app-form" onSubmit={(event) => void createWorkspace(event)}>
           <fieldset className="form-step">
@@ -511,7 +517,8 @@ export function ProjectOnboardingPage() {
                 <ul>
                   {summary.codebases.map((codebase) => (
                     <li key={codebase.id}>
-                      {codebase.displayName} <span className="form-hint">({codebase.provider})</span>
+                      {codebase.displayName}{' '}
+                      <span className="form-hint">({codebase.provider})</span>
                     </li>
                   ))}
                 </ul>
@@ -566,7 +573,9 @@ export function DeviceAuthorizePage() {
     try {
       await api.confirmDevice(code.trim(), workspaceId, projectId);
       setAuthorized(true);
-      setMessage('Device authorized. You can return to the terminal — the CLI will finish logging in.');
+      setMessage(
+        'Device authorized. You can return to the terminal — the CLI will finish logging in.',
+      );
     } catch (caught) {
       setMessage(messageOf(caught));
     } finally {

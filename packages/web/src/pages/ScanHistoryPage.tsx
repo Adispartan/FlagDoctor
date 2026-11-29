@@ -19,6 +19,7 @@ import { ApiError } from '../services/apiClient.js';
 import { resolveActiveProject, type ActiveProject } from '../services/activeProject.js';
 import { useScans } from '../hooks/useScans.js';
 import { AnimatedActionButton } from '../components/ui/AnimatedActionButton.js';
+import { HamsterLoader } from '../components/ui/HamsterLoader.js';
 import '../components/scanhistory/scanhistory.css';
 
 export function ScanHistoryPage() {
@@ -86,6 +87,7 @@ export function ScanHistoryPage() {
       <div className={className}>
         {header}
         <div className="sh-skeleton" role="status" aria-label="Loading scan history">
+          <HamsterLoader size={7} className="fd-hamster-loader--centered" />
           {[0, 1, 2, 3, 4, 5].map((item) => (
             <div className="sh-skeleton-row" key={item} />
           ))}

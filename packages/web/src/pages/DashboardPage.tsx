@@ -8,6 +8,7 @@ import {
   WorkflowGuide,
 } from '../components/dashboard/index.js';
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
+import { HamsterLoader } from '../components/ui/HamsterLoader.js';
 import { useScans } from '../hooks/useScans.js';
 import { resolveActiveProject, type ActiveProject } from '../services/activeProject.js';
 import '../components/dashboard/dashboard.css';
@@ -15,6 +16,7 @@ import '../components/dashboard/dashboard.css';
 function DashboardSkeleton() {
   return (
     <div className="dash-skeleton" role="status" aria-label="Loading dashboard">
+      <HamsterLoader size={7} className="fd-hamster-loader--centered" />
       <div className="dash-skeleton-block">
         <div className="dash-skeleton-line title" />
         <div className="dash-skeleton-line short" />

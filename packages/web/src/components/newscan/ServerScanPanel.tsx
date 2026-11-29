@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { HamsterLoader } from '../ui/HamsterLoader.js';
 import type { SummaryDto } from '../../services/apiClient.js';
 import type { RepositoryView } from '../../services/repositoryService.js';
 
@@ -65,6 +66,7 @@ export function ServerScanPanel({
 
       {loading ? (
         <div className="ns-panel-loading" role="status" aria-label="Loading scan options">
+          <HamsterLoader size={5} className="fd-hamster-loader--centered" />
           <span />
           <span />
           <span />

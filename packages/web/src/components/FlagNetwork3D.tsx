@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { NODE_DETAILS, type NodeDetail } from '../data.js';
 import type { Theme } from '../theme/storage.js';
+import { HamsterLoader } from './ui/HamsterLoader.js';
 
 interface FlagNetwork3DProps {
   readonly progress: number;
@@ -448,7 +449,13 @@ export default function FlagNetwork3D({
     <div className="network-stage">
       <div ref={mountRef} className="network-canvas" aria-hidden="true" />
       {supported === false && <NetworkFallback />}
-      {supported === null && <div className="network-loading" aria-hidden="true" />}
+      {supported === null && (
+        <HamsterLoader
+          size={5}
+          label="Checking 3D support"
+          className="fd-hamster-loader--overlay"
+        />
+      )}
       {hover && (
         <div
           className="node-tooltip"
