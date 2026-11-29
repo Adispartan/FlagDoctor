@@ -19,8 +19,8 @@
 .fd-bloom-switch__track {
   display: inline-block;
   position: relative;
-  width: 4.5rem;
-  height: 2.2rem;
+  width: 3.6rem;
+  height: 1.8rem;
   border-radius: 999px;
   background: linear-gradient(120deg, #1f0a4a, #0e0322);
   border: 1px solid rgba(165, 123, 255, 0.4);
@@ -35,9 +35,9 @@
 .fd-bloom-switch__thumb {
   position: absolute;
   top: 50%;
-  left: 0.2rem;
-  width: 1.75rem;
-  height: 1.75rem;
+  left: 0.16rem;
+  width: 1.4rem;
+  height: 1.4rem;
   border-radius: 50%;
   background: var(--lb-citrine, #ffd23f);
   display: grid;
@@ -49,14 +49,14 @@
     color 320ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
   color: #0e0322;
-  box-shadow: 0 0 16px rgba(255, 210, 63, 0.55);
+  box-shadow: 0 0 12px rgba(255, 210, 63, 0.55);
 }
 
 .fd-bloom-switch__sun,
 .fd-bloom-switch__moon {
   position: absolute;
-  width: 1rem;
-  height: 1rem;
+  width: 0.85rem;
+  height: 0.85rem;
   transition:
     opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -69,8 +69,8 @@
 
 .fd-bloom-switch__star {
   position: absolute;
-  width: 4px;
-  height: 4px;
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
   background: var(--lb-ink, #fbf5ff);
   opacity: 0;
@@ -88,8 +88,8 @@
 .fd-bloom-switch__star--2 {
   top: 55%;
   left: 70%;
-  width: 3px;
-  height: 3px;
+  width: 2.5px;
+  height: 2.5px;
   transform: scale(0.4);
 }
 
@@ -107,10 +107,10 @@
 }
 
 .fd-bloom-switch input:checked ~ .fd-bloom-switch__track .fd-bloom-switch__thumb {
-  left: calc(100% - 1.95rem);
+  left: calc(100% - 1.56rem);
   background: var(--lb-ink, #fbf5ff);
   color: #1f0a4a;
-  box-shadow: 0 0 16px rgba(165, 123, 255, 0.6);
+  box-shadow: 0 0 12px rgba(165, 123, 255, 0.6);
 }
 
 .fd-bloom-switch input:checked ~ .fd-bloom-switch__track .fd-bloom-switch__sun {
@@ -130,7 +130,7 @@
 
 .fd-bloom-switch input:focus-visible ~ .fd-bloom-switch__track {
   outline: 2px solid var(--lb-citrine, #ffd23f);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
