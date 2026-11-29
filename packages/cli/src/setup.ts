@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { access, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { OAuthBridge } from './connect.js';
 import {
   DEFAULT_FLAGSMITH_BASE_URL,
   FlagsmithDiscovery,
@@ -34,6 +35,8 @@ export interface SetupDependencies {
   readonly input?: NodeJS.ReadableStream;
   readonly fetchImpl?: FetchLike;
   readonly execGit?: (args: readonly string[], cwd: string) => Promise<GitCommandResult>;
+  /** Browser-based GitHub/GitLab connection (available when logged in); replaces typing a token. */
+  readonly oauth?: OAuthBridge;
 }
 
 export interface SetupOptions {
@@ -197,10 +200,12 @@ async function defaultExecGit(
   args: readonly string[],
   cwd: string,
   secrets: readonly string[],
+  extraEnv: NodeJS.ProcessEnv = {},
 ): Promise<GitCommandResult> {
   return new Promise<GitCommandResult>((resolve, reject) => {
     const child = spawn('git', [...args], {
       cwd,
+      env: { ...process.env, ...extraEnv, GIT_TERMINAL_PROMPT: '0' },
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -269,14 +274,50 @@ export async function runSetupWizard(
       return 2;
     }
   } else {
-    const defaultBase = source === 'github' ? 'https://github.com' : 'https://gitlab.com';
-    const base = await prompt(`Git ${source} base URL [${defaultBase}]: `, {
-      default: defaultBase,
-    });
-    const pat = await prompt(`Git ${source} personal access token (optional, hidden): `, {
-      secret: true,
-    });
-    const repository = (await prompt('Repository (owner/repo or full URL): ')).trim();
+    let base = source === 'github' ? 'https://github.com' : 'https://gitlab.com';
+    let pat = '';
+    let repository = '';
+    let oauthToken = '';
+    const bridge = deps.oauth;
+    if (bridge) {
+      // Browser OAuth: nothing secret is typed or stored; the token only lives in memory.
+      const provider = source as 'github' | 'gitlab';
+      try {
+        await bridge.ensureConnected(provider);
+        const repositories = await bridge.listRepositories(provider);
+        if (repositories.length === 0) {
+          stderr(`No ${source} repositories are available to this connection.\n`);
+          return 2;
+        }
+        const shown = repositories.slice(0, 30);
+        stdout(`\nYour ${source} repositories:\n`);
+        shown.forEach((item, index) => stdout(`  ${index + 1}. ${item.fullName}\n`));
+        if (repositories.length > shown.length) {
+          stdout(`  ... and ${repositories.length - shown.length} more (type owner/name)\n`);
+        }
+        const choice = (
+          await prompt('Select a repository number or type owner/name [1]: ', {
+            default: '1',
+          })
+        ).trim();
+        const index = /^\d+$/.test(choice) ? Number(choice) - 1 : -1;
+        repository = index >= 0 ? (shown[index]?.fullName ?? '') : choice;
+        if (repository === '') {
+          stderr('That repository number is not in the list.\n');
+          return 2;
+        }
+        oauthToken = await bridge.token(provider);
+      } catch (error) {
+        stderr(`Could not use your ${source} connection: ${redact(errorMessage(error), [])}\n`);
+        return 2;
+      }
+    } else {
+      base = await prompt(`Git ${source} base URL [${base}]: `, { default: base });
+      pat = await prompt(`Git ${source} personal access token (optional, hidden): `, {
+        secret: true,
+      });
+      repository = (await prompt('Repository (owner/repo or full URL): ')).trim();
+    }
     if (repository === '') {
       stderr('A repository is required for import.\n');
       return 2;
@@ -294,15 +335,24 @@ export async function runSetupWizard(
       }),
       repoName,
     );
-    const execGit =
-      deps.execGit ??
-      ((args, gitCwd) => defaultExecGit(args, gitCwd, pat.trim() === '' ? [] : [pat.trim()]));
     const gitUrl = buildGitUrl(base, repository, pat.trim());
+    const secrets = [pat.trim(), oauthToken].filter((value) => value !== '');
+    // The OAuth token goes through git's environment, so it is never in the URL or .git/config.
+    const authEnv: NodeJS.ProcessEnv =
+      oauthToken === ''
+        ? {}
+        : {
+            GIT_CONFIG_COUNT: '1',
+            GIT_CONFIG_KEY_0: `http.${new URL(gitUrl).hostname}.extraheader`,
+            GIT_CONFIG_VALUE_0: `Authorization: Bearer ${oauthToken}`,
+          };
+    const execGit =
+      deps.execGit ?? ((args, gitCwd) => defaultExecGit(args, gitCwd, secrets, authEnv));
     stdout(`Importing ${source} repository into ${destination} ...\n`);
     try {
       await execGit(['clone', '--depth', '1', gitUrl, destination], cwd);
     } catch (error) {
-      stderr(`Import failed: ${redact(errorMessage(error), [pat.trim()])}\n`);
+      stderr(`Import failed: ${redact(errorMessage(error), secrets)}\n`);
       return 2;
     }
     root = destination;

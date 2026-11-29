@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { access, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -23,6 +23,7 @@ import {
   type FlagdoctorConfig,
   type ScanReport,
 } from '@flagdoctor/core';
+import { createOAuthBridge, describeConnectError, type GitProvider } from './connect.js';
 import { apiBaseUrl, readCliCredential, saveCliCredential } from './credentials.js';
 import {
   createTerminalPrompt,
@@ -397,6 +398,36 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
       }
     });
 
+  /** GitHub/GitLab through the browser, only when this CLI is logged in. */
+  const loggedInBridge = async () =>
+    (await readCliCredential(env))
+      ? createOAuthBridge({ env, fetchImpl: dependencies.fetchImpl, stdout })
+      : undefined;
+
+  program
+    .command('connect <provider>')
+    .description('Connect GitHub or GitLab to your project in the browser (no tokens to paste)')
+    .action(async (provider: string) => {
+      if (provider !== 'github' && provider !== 'gitlab') {
+        stderr("Provider must be 'github' or 'gitlab'.\n");
+        exitCode = 2;
+        return;
+      }
+      const bridge = await loggedInBridge();
+      if (!bridge) {
+        stderr("Not logged in. Run 'flagdoctor login' first.\n");
+        exitCode = 2;
+        return;
+      }
+      try {
+        await bridge.ensureConnected(provider as GitProvider);
+        exitCode = 0;
+      } catch (error) {
+        stderr(`Connect failed: ${await describeConnectError(error, env)}\n`);
+        exitCode = 2;
+      }
+    });
+
   program
     .command('init')
     .description('Guided setup; with --ci, write a safe starter config without prompts')
@@ -462,6 +493,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
             env,
             input: process.stdin,
             fetchImpl: dependencies.fetchImpl,
+            oauth: await loggedInBridge(),
           });
           if (exitCode === 0) await finishInit(null);
         } catch (error) {
@@ -524,6 +556,7 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
                   env,
                   input: process.stdin,
                   fetchImpl: dependencies.fetchImpl,
+                  oauth: await loggedInBridge(),
                 },
               );
               if (exitCode !== 0) return;
@@ -687,8 +720,18 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
   }
 }
 
-const invokedDirectly =
-  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+/** True when this file is the process entry point, also when launched through a symlink (nvm, npm bin shims). */
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return import.meta.url === pathToFileURL(entry).href;
+  }
+}
+
+const invokedDirectly = isEntryPoint();
 if (invokedDirectly) {
   runCli(process.argv.slice(2)).then((code) => {
     process.exitCode = code;

@@ -125,6 +125,22 @@ export function NewScanPage() {
           />
         </div>
       )}
+      {summary?.serverScans === false && (
+        <section className="ns-section" aria-label="Server-side scans unavailable">
+          <div className="ns-section-head">
+            <div>
+              <p className="ns-kicker">HOSTED MODE</p>
+              <h2>Scans run from the CLI</h2>
+            </div>
+          </div>
+          <p>
+            This deployment runs on Cloudflare Workers, which cannot clone or read repositories, so
+            scans are run on your machine or in CI and uploaded here. Use the commands below, or
+            import a JSON report. Reports appear in Scan History and FlagRadar after{' '}
+            <code>flagdoctor login</code>.
+          </p>
+        </section>
+      )}
 
       <div className="ns-alternatives">
         <CliWorkflowPanel

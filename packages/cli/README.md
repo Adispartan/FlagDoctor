@@ -40,6 +40,7 @@ The report is uploaded to your dashboard automatically after `login`. Without `l
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | `flagdoctor login [--api-url <url>]`             | Authorize this machine through the browser. Stores a project-scoped credential outside your repo. |
 | `flagdoctor whoami`                              | Show the signed-in project.                                                                       |
+| `flagdoctor connect <github                      | gitlab>`                                                                                          | Connect GitHub or GitLab in your browser (OAuth). No token to paste. Needs `flagdoctor login`. |
 | `flagdoctor init [--ci] [--force]`               | Create `flagdoctor.yaml`. `--ci` writes a starter file without prompts.                           |
 | `flagdoctor scan --env <alias>`                  | Scan the repository and report findings.                                                          |
 | `flagdoctor graph --env <alias> [--flag <name>]` | Show which files, classes and functions each flag affects.                                        |

@@ -9,7 +9,14 @@ import {
   type ScanReport,
 } from '@flagdoctor/core/server';
 import type { ApiConfig } from './config.js';
-import { hashToken, newId } from './crypto.js';
+import { decryptSecret, hashToken, newId, randomToken } from './crypto.js';
+import { isOAuthEnabled } from './config.js';
+import {
+  buildAuthorizeUrl,
+  fetchProviderRepositories,
+  oauthRedirectUri,
+  ProviderAuthError,
+} from './oauth.js';
 import type {
   Role,
   ScanKind,
@@ -140,6 +147,77 @@ export function registerScanRoutes(context: ScanRouteContext): void {
     });
     reply.code(201);
     return { scan: publicScan(summary) };
+  });
+
+  // Connect GitHub/GitLab from the CLI: the browser does the OAuth consent, no tokens are typed.
+  function oauthProvider(request: HttpRequest): 'github' | 'gitlab' {
+    const provider = param(request, 'provider');
+    if (provider !== 'github' && provider !== 'gitlab') fail(400, 'Unsupported OAuth provider');
+    if (!isOAuthEnabled(config, provider)) fail(503, `${provider} OAuth is not configured`);
+    return provider;
+  }
+
+  app.post('/api/v1/cli/oauth/:provider/start', async (request) => {
+    const credential = await requireCliCredential(request);
+    const provider = oauthProvider(request);
+    const state = randomToken();
+    await store.createOAuthState({
+      id: newId(),
+      projectId: credential.projectId,
+      userId: credential.userId,
+      provider,
+      stateHash: hashToken(state),
+      redirectUri: oauthRedirectUri(config, provider),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      consumedAt: null,
+    });
+    return { authorizeUrl: buildAuthorizeUrl(config, provider, state) };
+  });
+
+  app.get('/api/v1/cli/repositories', async (request) => {
+    const credential = await requireCliCredential(request);
+    const provider = oauthProvider({
+      ...request,
+      params: { provider: query(request).provider ?? '' },
+    });
+    const connection = await store.findOAuthConnection(credential.projectId, provider);
+    if (!connection || connection.revokedAt !== null) fail(409, `Connect ${provider} first`);
+    try {
+      const token = decryptSecret(connection.encryptedToken, config.credentialEncryptionKey);
+      return {
+        repositories: await fetchProviderRepositories(config, provider, token, context.fetchImpl),
+      };
+    } catch (error) {
+      if (error instanceof ProviderAuthError) {
+        await store.revokeOAuthConnection(credential.projectId, provider);
+        fail(
+          409,
+          `${provider} no longer accepts the saved connection. Run 'flagdoctor connect ${provider}' again.`,
+        );
+      }
+      if (isHttpError(error)) throw error;
+      fail(502, `Could not list ${provider} repositories right now`);
+    }
+  });
+
+  /**
+   * Hands the project's provider token to the logged-in CLI so it can clone a private repository
+   * locally (like `gh auth token`). The CLI keeps it in memory only; every use is audited.
+   */
+  app.get('/api/v1/cli/oauth/:provider/token', async (request) => {
+    const credential = await requireCliCredential(request);
+    const provider = oauthProvider(request);
+    const connection = await store.findOAuthConnection(credential.projectId, provider);
+    if (!connection || connection.revokedAt !== null) fail(409, `Connect ${provider} first`);
+    await store.createAuditEvent({
+      workspaceId: credential.workspaceId,
+      actorId: credential.userId,
+      eventType: 'cli.oauth_token_used',
+      targetType: 'project',
+      targetId: credential.projectId,
+      metadata: { provider },
+    });
+    return { token: decryptSecret(connection.encryptedToken, config.credentialEncryptionKey) };
   });
 
   app.get('/api/v1/cli/project-config', async (request) => {

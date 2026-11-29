@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { loadEnvFile } from '@flagdoctor/core';
 import { parseDatabaseConfig } from './config.js';
@@ -51,8 +52,18 @@ function redact(error: unknown, secrets: readonly string[]): string {
   return message;
 }
 
-const invokedDirectly =
-  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+/** True when this file is the process entry point, also when launched through a symlink (nvm, npm bin shims). */
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return import.meta.url === pathToFileURL(entry).href;
+  }
+}
+
+const invokedDirectly = isEntryPoint();
 if (invokedDirectly) {
   let secrets: string[] = [];
   try {

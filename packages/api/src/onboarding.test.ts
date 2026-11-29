@@ -296,6 +296,88 @@ describe('onboarding and integrations API', () => {
     expect(me.json().projectId).toBe(projectId);
   }, 20000);
 
+  it('lets a logged-in CLI connect GitHub through the browser and use the connection', async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ config: testConfig(), store, fetchImpl: combinedFetch() });
+    const invited = await invitedUser(store);
+    const accepted = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/invitations/accept',
+      payload: { token: invited.token, name: 'New Owner', password: 'password123' },
+    });
+    const cookies = cookieJar(accepted);
+    const headers = {
+      cookie: `fd_session=${cookies.fd_session}; fd_csrf=${cookies.fd_csrf}`,
+      'x-csrf-token': cookies.fd_csrf,
+    };
+    const project = await app.inject({
+      method: 'POST',
+      url: `/api/v1/workspaces/${invited.workspaceId}/projects`,
+      headers,
+      payload: { name: 'Intquo' },
+    });
+    const projectId = String(project.json().id);
+    const device = await app.inject({ method: 'POST', url: '/api/v1/cli/device/authorize' });
+    const code = String(device.json().code);
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/cli/device/confirm',
+      headers,
+      payload: { code, workspaceId: invited.workspaceId, projectId },
+    });
+    const issued = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cli/device/token',
+      payload: { code },
+    });
+    const cli = { authorization: `Bearer ${String(issued.json().token)}` };
+
+    // Not connected yet: repositories and token are refused.
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/api/v1/cli/repositories?provider=github',
+          headers: cli,
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (await app.inject({ method: 'POST', url: '/api/v1/cli/oauth/github/start' })).statusCode,
+    ).toBe(401);
+
+    const start = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cli/oauth/github/start',
+      headers: cli,
+    });
+    expect(start.statusCode).toBe(200);
+    const state = new URL(String(start.json().authorizeUrl)).searchParams.get('state');
+    expect(state).toBeTruthy();
+    // The browser finishes OAuth; the callback needs no session, only the state.
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/v1/oauth/github/callback?code=abc&state=${encodeURIComponent(String(state))}`,
+    });
+    expect(callback.statusCode).toBe(302);
+
+    const me = await app.inject({ method: 'GET', url: '/api/v1/cli/me', headers: cli });
+    expect(me.json().oauth).toEqual([{ provider: 'github', revoked: false }]);
+    const repos = await app.inject({
+      method: 'GET',
+      url: '/api/v1/cli/repositories?provider=github',
+      headers: cli,
+    });
+    expect(repos.json().repositories).toEqual([{ id: '456', fullName: 'octocat/hello-world' }]);
+    const token = await app.inject({
+      method: 'GET',
+      url: '/api/v1/cli/oauth/github/token',
+      headers: cli,
+    });
+    expect(token.statusCode).toBe(200);
+    expect(typeof token.json().token).toBe('string');
+  }, 20000);
+
   it('signs up into a first workspace, then logs out and back in', async () => {
     const store = new MemoryStore();
     const app = buildApp({ config: testConfig(), store });

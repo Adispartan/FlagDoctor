@@ -23,6 +23,8 @@
     "web:build": "npm run build:site --workspace @flagdoctor/web",
     "api:dev": "nodemon packages/api/dist/index.js",
     "api:migrate": "node packages/api/dist/migrate.js",
+    "api:cleanup": "node packages/api/dist/cleanup.js",
+    "api:start": "node packages/api/dist/index.js",
     "build:cli-package": "npm run build && node scripts/build-cli-package.mjs",
     "cf:build": "npm run build && npm run web:build",
     "cf:dev": "wrangler dev",
@@ -38,5 +40,8 @@
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2",
     "wrangler": "^4.169.0"
+  },
+  "dependencies": {
+    "flagdoctor": "^0.2.1"
   }
 }

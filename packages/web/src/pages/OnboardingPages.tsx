@@ -179,8 +179,12 @@ export function ProjectOnboardingPage() {
   const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([]);
   const [selectedRepos, setSelectedRepos] = useState<string[]>([]);
   const [localPaths, setLocalPaths] = useState('');
+  const [repoQuery, setRepoQuery] = useState('');
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const visibleRepos = repositories.filter((repository) =>
+    repository.fullName.toLowerCase().includes(repoQuery.trim().toLowerCase()),
+  );
   const connected = params.get('connected');
 
   // An OAuth flow started elsewhere (for example "Reconnect" on Repositories) returns there.
@@ -436,10 +440,10 @@ export function ProjectOnboardingPage() {
           <section className="app-panel">
             <h2>2. Add codebase integrations</h2>
             <p className="form-hint">Select any combination of GitHub, GitLab and Local.</p>
-            <div className="form-step">
+            <div className="ob-choices">
               {(['github', 'gitlab'] as const).map((provider) => (
-                <div key={provider}>
-                  <label>
+                <div key={provider} className="ob-choice">
+                  <label className="ob-check">
                     <input
                       type="checkbox"
                       checked={providers.includes(provider)}
@@ -450,8 +454,8 @@ export function ProjectOnboardingPage() {
                             : current.filter((item) => item !== provider),
                         )
                       }
-                    />{' '}
-                    {provider === 'github' ? 'GitHub' : 'GitLab'}
+                    />
+                    <span>{provider === 'github' ? 'GitHub' : 'GitLab'}</span>
                   </label>
                   {providers.includes(provider) && (
                     <button
@@ -467,52 +471,116 @@ export function ProjectOnboardingPage() {
                   )}
                 </div>
               ))}
-              <label>
-                <input
-                  type="checkbox"
-                  checked={providers.includes('local')}
-                  onChange={(event) =>
-                    setProviders((current) =>
-                      event.target.checked
-                        ? [...current, 'local']
-                        : current.filter((item) => item !== 'local'),
-                    )
-                  }
-                />{' '}
-                Local repository
-              </label>
-              {providers.includes('local') && (
-                <textarea
-                  aria-label="Local paths"
-                  placeholder="repos/my-repo"
-                  value={localPaths}
-                  onChange={(event) => setLocalPaths(event.target.value)}
-                />
-              )}
+              <div className="ob-choice">
+                <label className="ob-check">
+                  <input
+                    type="checkbox"
+                    checked={providers.includes('local')}
+                    onChange={(event) =>
+                      setProviders((current) =>
+                        event.target.checked
+                          ? [...current, 'local']
+                          : current.filter((item) => item !== 'local'),
+                      )
+                    }
+                  />
+                  <span>Local repository</span>
+                </label>
+                {providers.includes('local') && (
+                  <textarea
+                    aria-label="Local paths"
+                    placeholder="repos/my-repo (one path per line)"
+                    value={localPaths}
+                    onChange={(event) => setLocalPaths(event.target.value)}
+                  />
+                )}
+              </div>
             </div>
             {connected && (
-              <fieldset className="form-step">
-                <legend>Repositories from {connected}</legend>
+              <div className="ob-repos">
+                <div className="ob-repos-head">
+                  <div>
+                    <h3>Repositories from {connected}</h3>
+                    <p className="form-hint">
+                      {selectedRepos.length} of {repositories.length} selected
+                    </p>
+                  </div>
+                  <div className="ob-repos-actions">
+                    <button
+                      type="button"
+                      className="button button-ghost"
+                      onClick={() =>
+                        setSelectedRepos((current) => [
+                          ...new Set([...current, ...visibleRepos.map((item) => item.id)]),
+                        ])
+                      }
+                    >
+                      Select shown
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-ghost"
+                      onClick={() => setSelectedRepos([])}
+                      disabled={selectedRepos.length === 0}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="search"
+                  className="ob-repos-search"
+                  placeholder="Search repositories"
+                  aria-label="Search repositories"
+                  value={repoQuery}
+                  onChange={(event) => setRepoQuery(event.target.value)}
+                />
                 {repositories.length === 0 && (
                   <p className="form-hint">No repositories returned.</p>
                 )}
-                {repositories.map((repository) => (
-                  <label key={repository.id}>
-                    <input
-                      type="checkbox"
-                      checked={selectedRepos.includes(repository.id)}
-                      onChange={(event) =>
-                        setSelectedRepos((current) =>
-                          event.target.checked
-                            ? [...current, repository.id]
-                            : current.filter((id) => id !== repository.id),
-                        )
-                      }
-                    />{' '}
-                    {repository.fullName}
-                  </label>
-                ))}
-              </fieldset>
+                {repositories.length > 0 && visibleRepos.length === 0 && (
+                  <p className="form-hint">No repositories match this search.</p>
+                )}
+                <ul className="ob-repo-list">
+                  {visibleRepos.map((repository) => {
+                    const [owner, ...rest] = repository.fullName.split('/');
+                    const name = rest.join('/');
+                    return (
+                      <li key={repository.id}>
+                        <label
+                          className={
+                            selectedRepos.includes(repository.id)
+                              ? 'ob-repo ob-repo-selected'
+                              : 'ob-repo'
+                          }
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedRepos.includes(repository.id)}
+                            onChange={(event) =>
+                              setSelectedRepos((current) =>
+                                event.target.checked
+                                  ? [...current, repository.id]
+                                  : current.filter((id) => id !== repository.id),
+                              )
+                            }
+                          />
+                          <span className="ob-repo-name">
+                            {name ? (
+                              <>
+                                <small>{owner}/</small>
+                                {name}
+                              </>
+                            ) : (
+                              repository.fullName
+                            )}
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
             <button
               className="button button-primary"

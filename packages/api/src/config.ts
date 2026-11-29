@@ -56,8 +56,9 @@ function blank(value: string | undefined): string | undefined {
 
 export function parseApiConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   return apiConfigSchema.parse({
-    port: Number(blank(env.API_PORT) ?? 3001),
-    host: blank(env.API_HOST) ?? '127.0.0.1',
+    port: Number(blank(env.API_PORT) ?? blank(env.PORT) ?? 3001),
+    // Hosts such as Render set PORT and need the server to listen on all interfaces.
+    host: blank(env.API_HOST) ?? (blank(env.PORT) ? '0.0.0.0' : '127.0.0.1'),
     databaseUrl: blank(env.DATABASE_URL) ?? '',
     sessionSecret: blank(env.SESSION_SECRET) ?? '',
     credentialEncryptionKey: blank(env.CREDENTIAL_ENCRYPTION_KEY) ?? '',

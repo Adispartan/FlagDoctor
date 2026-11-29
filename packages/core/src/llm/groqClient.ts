@@ -118,7 +118,8 @@ export class GroqClient {
     this.explicitModel = options.model !== undefined;
     this.baseUrl = (options.baseUrl ?? DEFAULT_GROQ_BASE_URL).replace(/\/+$/, '');
     this.timeoutMs = options.timeoutMs ?? 90_000;
-    this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    // Bound wrapper: Workers throw "Illegal invocation" if fetch is called as a method of another object.
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   private async send(context: AnalysisContext, features: RequestFeatures): Promise<Response> {

@@ -5916,3 +5916,117 @@ i.rg-key.rg-dashed {
     justify-content: center;
   }
 }
+
+/* ---------------- onboarding: codebase integrations ---------------- */
+.ob-choices {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.ob-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.ob-choice textarea {
+  flex: 1 1 100%;
+  min-height: 72px;
+}
+.ob-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ob-check input,
+.ob-repo input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.ob-repos {
+  margin: 0 0 18px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.ob-repos-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ob-repos-head h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  text-transform: capitalize;
+}
+.ob-repos-head .form-hint {
+  margin: 0;
+}
+.ob-repos-actions {
+  display: flex;
+  gap: 8px;
+}
+.ob-repos-actions .button {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.ob-repos-search {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.ob-repo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px;
+  max-height: 340px;
+  margin: 0;
+  padding: 2px 4px 2px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.ob-repo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+.ob-repo:hover {
+  background: var(--surface-hover);
+}
+.ob-repo-selected {
+  border-color: var(--accent);
+  background: var(--surface-active);
+}
+.ob-repo-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ob-repo-name small {
+  color: var(--text-muted);
+  font-size: 12px;
+}

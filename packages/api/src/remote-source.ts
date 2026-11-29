@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -8,6 +8,15 @@ import type { OAuthProvider } from './store-types.js';
 
 const run = promisify(execFile);
 const CLONE_TIMEOUT_MS = 120_000;
+
+/** Prefix of every temporary clone directory; the storage cleanup only ever deletes these. */
+export const CLONE_PREFIX = 'flagdoctor-scan-';
+
+/** Directory that holds temporary clones (FLAGDOCTOR_CLONE_DIR, default: the OS temp dir). */
+export function cloneBaseDir(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = env.FLAGDOCTOR_CLONE_DIR?.trim();
+  return configured ? path.resolve(configured) : os.tmpdir();
+}
 
 export interface RemoteClone {
   /** Temporary working copy. The caller must call cleanup() when finished. */
@@ -70,7 +79,9 @@ export function cloneUrlFor(provider: OAuthProvider, apiUrl: string, fullName: s
 export async function cloneRepository(options: CloneOptions): Promise<RemoteClone> {
   const url = cloneUrlFor(options.provider, options.apiUrl, options.fullName);
   const host = new URL(url).hostname;
-  const root = await mkdtemp(path.join(os.tmpdir(), 'flagdoctor-scan-'));
+  const base = cloneBaseDir();
+  await mkdir(base, { recursive: true });
+  const root = await mkdtemp(path.join(base, CLONE_PREFIX));
   const cleanup = async (): Promise<void> => {
     await rm(root, { recursive: true, force: true });
   };

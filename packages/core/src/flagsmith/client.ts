@@ -125,7 +125,8 @@ export class FlagsmithHttpClient {
     this.timeoutMs = options.timeoutMs;
     this.maxRetries = options.maxRetries;
     this.retryDelayMs = options.retryDelayMs;
-    this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    // Bound wrapper: Workers throw "Illegal invocation" if fetch is called as a method of another object.
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   buildUrl(path: string, params: Record<string, string | number> = {}): string {

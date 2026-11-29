@@ -1,0 +1,41 @@
+# Render Blueprint: one Node web service serves the API (/api/*) and the built dashboard,
+# so everything is a single origin (cookies and CSRF work without CORS).
+# Steps: docs/DEPLOY_RENDER.md
+services:
+  - type: web
+    name: flagdoctor
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build && npm run web:build
+    # Free plans have no pre-deploy hook, so migrations run before the server starts (idempotent).
+    startCommand: npm run api:migrate && node packages/api/dist/index.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: API_PUBLIC_URL
+        sync: false
+      - key: FLAGDOCTOR_STATIC_DIR
+        value: packages/web/site-dist
+      - key: FLAGDOCTOR_CLONE_DIR
+        value: /tmp/flagdoctor-clones
+      - key: FLAGDOCTOR_CLEANUP_INTERVAL_MINUTES
+        value: '10'
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITLAB_CLIENT_ID
+        sync: false
+      - key: GITLAB_CLIENT_SECRET
+        sync: false
