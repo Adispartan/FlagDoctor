@@ -1,0 +1,141 @@
+/* Animated action button adapted from the supplied Uiverse.io component.
+   Selectors are prefixed so they cannot collide with FlagDoctor styles. */
+
+.fd-anim-btn,
+.fd-anim-btn *,
+.fd-anim-btn::after,
+.fd-anim-btn::before {
+  border: 0 solid;
+  box-sizing: border-box;
+}
+
+.fd-anim-btn {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: button;
+  appearance: button;
+  background-color: #000;
+  background-image: none;
+  color: #fff;
+  cursor: pointer;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    'Noto Sans',
+    sans-serif;
+  font-size: 100%;
+  line-height: 1.5;
+  margin: 0;
+  -webkit-mask-image: -webkit-radial-gradient(#000, #fff);
+  padding: 0;
+  text-decoration: none;
+}
+
+.fd-anim-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.fd-anim-btn:-moz-focusring {
+  outline: auto;
+}
+
+.fd-anim-btn svg {
+  display: block;
+  vertical-align: middle;
+}
+
+.fd-anim-btn [hidden] {
+  display: none;
+}
+
+.fd-anim-btn {
+  border: 1px solid;
+  border-radius: 999px;
+  box-sizing: border-box;
+  display: inline-block;
+  font-weight: 900;
+  overflow: hidden;
+  padding: 1.2rem 3rem;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.fd-anim-btn__original {
+  background: #fff;
+  color: #000;
+  display: grid;
+  inset: 0;
+  place-content: center;
+  position: absolute;
+  transition: transform 0.2s cubic-bezier(0.87, 0, 0.13, 1);
+}
+
+.fd-anim-btn:hover .fd-anim-btn__original,
+.fd-anim-btn:focus-visible .fd-anim-btn__original {
+  transform: translateY(100%);
+}
+
+.fd-anim-btn__letters {
+  display: inline-flex;
+}
+
+.fd-anim-btn__letters > span {
+  opacity: 0;
+  transform: translateY(-15px);
+  transition:
+    transform 0.2s cubic-bezier(0.87, 0, 0.13, 1),
+    opacity 0.2s;
+}
+
+.fd-anim-btn__letters > span:nth-child(2n) {
+  transform: translateY(15px);
+}
+
+.fd-anim-btn:hover .fd-anim-btn__letters > span,
+.fd-anim-btn:focus-visible .fd-anim-btn__letters > span {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.fd-anim-btn:hover .fd-anim-btn__letters > span:nth-child(2),
+.fd-anim-btn:focus-visible .fd-anim-btn__letters > span:nth-child(2) {
+  transition-delay: 0.1s;
+}
+.fd-anim-btn:hover .fd-anim-btn__letters > span:nth-child(3),
+.fd-anim-btn:focus-visible .fd-anim-btn__letters > span:nth-child(3) {
+  transition-delay: 0.2s;
+}
+.fd-anim-btn:hover .fd-anim-btn__letters > span:nth-child(4),
+.fd-anim-btn:focus-visible .fd-anim-btn__letters > span:nth-child(4) {
+  transition-delay: 0.3s;
+}
+.fd-anim-btn:hover .fd-anim-btn__letters > span:nth-child(5),
+.fd-anim-btn:focus-visible .fd-anim-btn__letters > span:nth-child(5) {
+  transition-delay: 0.4s;
+}
+.fd-anim-btn:hover .fd-anim-btn__letters > span:nth-child(6),
+.fd-anim-btn:focus-visible .fd-anim-btn__letters > span:nth-child(6) {
+  transition-delay: 0.5s;
+}
+.fd-anim-btn:hover .fd-anim-btn__letters > span:nth-child(n + 7),
+.fd-anim-btn:focus-visible .fd-anim-btn__letters > span:nth-child(n + 7) {
+  transition-delay: 0.6s;
+}
+
+.fd-anim-btn:focus-visible {
+  outline: 2px solid var(--accent, #b8ff3d);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-anim-btn__original,
+  .fd-anim-btn__letters > span {
+    transition: none !important;
+  }
+}

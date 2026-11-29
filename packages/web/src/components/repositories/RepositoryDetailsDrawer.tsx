@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { AnimatedActionButton } from '../ui/AnimatedActionButton.js';
 import type { RepositoryView } from '../../services/repositoryService.js';
 import { formatTime, providerOf, sourcePath } from './helpers.js';
 import { LanguageTags, ProviderMark, StatusPill } from './RepositoryBits.js';
@@ -78,9 +79,7 @@ export function RepositoryDetailsDrawer({
         <section className="repo-drawer-section">
           <h3>Explore</h3>
           <div className="repo-drawer-actions">
-            <Link className="button button-ghost" to="/scans">
-              Scan history
-            </Link>
+            <AnimatedActionButton label="Scan history" to="/scans" />
             <Link
               className="button button-ghost"
               to={`/flag-radar?repo=${encodeURIComponent(repository.name)}`}

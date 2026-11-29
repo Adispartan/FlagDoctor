@@ -13,6 +13,7 @@ import {
 } from '../components/app/ui.js';
 import { AiAnalysisPanel } from '../components/app/AiAnalysisPanel.js';
 import { useScan } from '../hooks/useScans.js';
+import { AnimatedActionButton } from '../components/ui/AnimatedActionButton.js';
 import { removeScan } from '../services/scanApi.js';
 
 function formatReport(report: ScanReport): string {
@@ -77,9 +78,7 @@ export function ScanResultsPage() {
           title="No report for this identifier"
           description="The link may be stale, or the scan was deleted."
           actions={
-            <Link className="button button-primary" to="/scans">
-              Back to Scan History
-            </Link>
+            <AnimatedActionButton label="Back to Scan History" to="/scans" />
           }
         />
       </>

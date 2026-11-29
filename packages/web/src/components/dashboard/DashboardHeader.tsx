@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { AnimatedActionButton } from '../ui/AnimatedActionButton.js';
 
 interface DashboardHeaderProps {
   readonly projectName: string | null;
@@ -32,9 +33,12 @@ export function DashboardHeader({ projectName, environment }: DashboardHeaderPro
             </Link>
           )}
         </div>
-        <Link className="button button-primary dash-new-scan" to="/scans/new">
-          New Scan <span aria-hidden="true">→</span>
-        </Link>
+        <AnimatedActionButton
+          label="New Scan"
+          icon={<span aria-hidden="true">→</span>}
+          to="/scans/new"
+          className="dash-new-scan"
+        />
       </div>
     </header>
   );

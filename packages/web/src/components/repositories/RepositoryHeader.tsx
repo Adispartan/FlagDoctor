@@ -1,4 +1,5 @@
 import { PlusButton } from '../ui/PlusButton.js';
+import { AnimatedActionButton } from '../ui/AnimatedActionButton.js';
 
 interface RepositoryHeaderProps {
   readonly projectName: string | null;
@@ -26,9 +27,11 @@ export function RepositoryHeader({ projectName, environment, onAdd }: Repository
           <strong>{projectName ?? 'No project selected'}</strong>
           {environment && <small>ENVIRONMENT · {environment}</small>}
         </div>
-        <button type="button" className="button button-primary" onClick={onAdd}>
-          Add Repository <PlusButton ariaLabel="Add repository" decorative />
-        </button>
+        <AnimatedActionButton
+          label="Add Repository"
+          icon={<PlusButton ariaLabel="Add repository" decorative />}
+          onClick={onAdd}
+        />
       </div>
     </header>
   );

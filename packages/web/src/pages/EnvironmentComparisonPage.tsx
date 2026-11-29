@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatedActionButton } from '../components/ui/AnimatedActionButton.js';
 import type { ComparisonState } from '../services/comparisonService.js';
 import { availableEnvironments, compareEnvironments } from '../services/comparisonService.js';
 import {
@@ -185,9 +186,11 @@ export function EnvironmentComparisonPage() {
             alias), then return here.
           </p>
           <div className="ec-empty-actions">
-            <Link className="button button-primary" to="/scans/new">
-              New Scan →
-            </Link>
+            <AnimatedActionButton
+              label="New Scan"
+              icon={<span aria-hidden="true">→</span>}
+              to="/scans/new"
+            />
             <Link className="button button-ghost" to="/settings">
               Review environment mappings
             </Link>

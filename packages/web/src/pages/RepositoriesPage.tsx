@@ -10,6 +10,7 @@ import {
 } from '../components/repositories/index.js';
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
 import { PlusButton } from '../components/ui/PlusButton.js';
+import { AnimatedActionButton } from '../components/ui/AnimatedActionButton.js';
 import { ApiError, api, type SummaryDto } from '../services/apiClient.js';
 import { resolveActiveProject } from '../services/activeProject.js';
 import {
@@ -261,9 +262,11 @@ export function RepositoriesPage() {
             directory the API is allowed to scan. Nothing here is seeded — every entry comes from a
             real connection or report.
           </p>
-          <button type="button" className="button button-primary" onClick={openAdd}>
-            Add Repository <PlusButton ariaLabel="Add repository" decorative />
-          </button>
+          <AnimatedActionButton
+            label="Add Repository"
+            icon={<PlusButton ariaLabel="Add repository" decorative />}
+            onClick={openAdd}
+          />
         </section>
       ) : (
         <>

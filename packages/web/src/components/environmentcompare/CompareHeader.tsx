@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { AnimatedActionButton } from '../ui/AnimatedActionButton.js';
 
 interface CompareHeaderProps {
   readonly project: string | null;
@@ -29,9 +29,11 @@ export function CompareHeader({ project, environmentCount }: CompareHeaderProps)
         </div>
         <div className="ec-header-actions">
           <span className="ec-readonly">READ ONLY</span>
-          <Link className="button button-ghost" to="/scans/new">
-            New Scan →
-          </Link>
+          <AnimatedActionButton
+            label="New Scan"
+            icon={<span aria-hidden="true">→</span>}
+            to="/scans/new"
+          />
         </div>
       </div>
     </header>

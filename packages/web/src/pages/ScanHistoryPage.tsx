@@ -18,6 +18,7 @@ import { WORKFLOW_COMMANDS } from '../data.js';
 import { ApiError } from '../services/apiClient.js';
 import { resolveActiveProject, type ActiveProject } from '../services/activeProject.js';
 import { useScans } from '../hooks/useScans.js';
+import { AnimatedActionButton } from '../components/ui/AnimatedActionButton.js';
 import '../components/scanhistory/scanhistory.css';
 
 export function ScanHistoryPage() {
@@ -106,9 +107,11 @@ export function ScanHistoryPage() {
             comes from a real scan.
           </p>
           <div className="sh-empty-actions">
-            <Link className="button button-primary" to="/scans/new">
-              New Scan →
-            </Link>
+            <AnimatedActionButton
+              label="New Scan"
+              icon={<span aria-hidden="true">→</span>}
+              to="/scans/new"
+            />
             <Link className="button button-ghost" to="/repositories">
               View repositories
             </Link>

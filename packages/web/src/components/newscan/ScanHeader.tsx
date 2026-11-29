@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { AnimatedActionButton } from '../ui/AnimatedActionButton.js';
 
 interface ScanHeaderProps {
   readonly projectName: string | null;
@@ -25,9 +25,11 @@ export function ScanHeader({ projectName, environment }: ScanHeaderProps) {
           <strong>{projectName ?? 'No project selected'}</strong>
           {environment && <small>DEFAULT ALIAS · {environment}</small>}
         </div>
-        <Link className="button button-ghost" to="/scans">
-          Scan history →
-        </Link>
+        <AnimatedActionButton
+          label="Scan history"
+          icon={<span aria-hidden="true">→</span>}
+          to="/scans"
+        />
       </div>
     </header>
   );

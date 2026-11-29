@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { AnimatedActionButton } from '../ui/AnimatedActionButton.js';
 
 interface RadarHeaderProps {
   readonly project: string | null;
@@ -28,9 +28,11 @@ export function RadarHeader({ project, environment, scanCount }: RadarHeaderProp
             {environment ?? 'No environment'} · {scanCount} {scanCount === 1 ? 'SCAN' : 'SCANS'}
           </small>
         </div>
-        <Link className="button button-ghost" to="/scans">
-          Scan history →
-        </Link>
+        <AnimatedActionButton
+          label="Scan history"
+          icon={<span aria-hidden="true">→</span>}
+          to="/scans"
+        />
       </div>
     </header>
   );

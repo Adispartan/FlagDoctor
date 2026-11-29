@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { AnimatedActionButton } from '../ui/AnimatedActionButton.js';
 import { CopyButton } from '../app/ui.js';
 import { CLI_COMMANDS } from './helpers.js';
 import { SettingsSection } from './SettingsSection.js';
@@ -32,9 +33,11 @@ export function CliWorkflowPanel() {
       title="Local workflow"
       description="Supported commands from the current CLI. Every command can be copied."
       action={
-        <Link className="button button-primary" to="/scans/new">
-          New Scan →
-        </Link>
+        <AnimatedActionButton
+          label="New Scan"
+          icon={<span aria-hidden="true">→</span>}
+          to="/scans/new"
+        />
       }
     >
       <div className="st-command-list">
