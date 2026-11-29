@@ -1,6 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.js';
+import AuthSwitch, { type AuthMode, type AuthSubmitValues } from '../components/ui/auth-switch.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { api, ApiError } from '../services/apiClient.js';
 
@@ -9,269 +10,118 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Request failed';
 }
 
-function AuthShell({
-  eyebrow,
-  title,
-  description,
-  children,
-  footer,
-}: {
-  readonly eyebrow: string;
-  readonly title: string;
-  readonly description: string;
-  readonly children: ReactNode;
-  readonly footer: ReactNode;
-}) {
-  return (
-    <div className="auth-shell">
-      <section className="auth-visual" aria-label="FlagDoctor introduction">
-        <div className="auth-visual-inner">
-          <Link to="/" className="auth-brand">
-            <span className="auth-mark" aria-hidden="true" />
-            FlagDoctor
-          </Link>
-          <p className="auth-kicker">{eyebrow}</p>
-          <h1>Feature flag intelligence for teams that ship.</h1>
-          <p>
-            Scan real source code, compare it with a Flagsmith environment, and investigate findings
-            with exact locations.
-          </p>
-          <svg viewBox="0 0 460 280" className="auth-network" aria-hidden="true">
-            {Array.from({ length: 7 }, (_, index) => {
-              const x = 80 + index * 52;
-              const y = 140 + Math.sin(index * 1.2) * 60;
-              const nextX = 80 + (index + 1) * 52;
-              const nextY = 140 + Math.sin((index + 1) * 1.2) * 60;
-              return (
-                <g key={index}>
-                  {index < 6 && <line x1={x} y1={y} x2={nextX} y2={nextY} />}
-                  <circle cx={x} cy={y} r={index % 3 === 0 ? 6 : 4} />
-                </g>
-              );
-            })}
-            <circle cx="230" cy="140" r="22" className="auth-core" />
-          </svg>
-        </div>
-      </section>
+interface AuthPageProps {
+  readonly mode: AuthMode;
+  readonly error: string | null;
+  readonly busy: boolean;
+  readonly onSubmit: (values: AuthSubmitValues) => Promise<void>;
+  readonly onModeChange: (mode: AuthMode) => void;
+}
 
-      <section className="auth-panel">
-        <div className="auth-top">
-          <span className="panel-meta">FLAGDOCTOR WORKSPACE</span>
-          <ThemeToggle />
-        </div>
-        <div className="auth-form-wrap">
-          <p className="page-eyebrow">{eyebrow}</p>
-          <h2>{title}</h2>
-          <p className="page-description">{description}</p>
-          {children}
-          <div className="auth-footer">{footer}</div>
-        </div>
-      </section>
+function AuthPage({ mode, error, busy, onSubmit, onModeChange }: AuthPageProps) {
+  return (
+    <div style={{ position: 'relative', minHeight: '100vh' }}>
+      <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 30 }}>
+        <ThemeToggle />
+      </div>
+      <AuthSwitch
+        initialMode={mode}
+        error={error}
+        busy={busy}
+        onSubmit={onSubmit}
+        onModeChange={onModeChange}
+      />
     </div>
   );
 }
 
-function PasswordField({
-  id,
-  label,
-  value,
-  onChange,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  const [visible, setVisible] = useState(false);
-  return (
-    <label htmlFor={id}>
-      {label}
-      <span className="password-field">
-        <input
-          id={id}
-          type={visible ? 'text' : 'password'}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          autoComplete={id === 'signup-password' ? 'new-password' : 'current-password'}
-        />
-        <button
-          type="button"
-          className="icon-button"
-          onClick={() => setVisible((current) => !current)}
-          aria-label={visible ? 'Hide password' : 'Show password'}
-        >
-          {visible ? 'Hide' : 'Show'}
-        </button>
-      </span>
-    </label>
-  );
-}
-
 export function LoginPage() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const { markAuthenticated } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const submit = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+  const submit = async (values: AuthSubmitValues): Promise<void> => {
+    if (!/^\S+@\S+\.\S+$/.test(values.email)) {
       setError('Enter a valid email address.');
       return;
     }
-    if (!password) {
+    if (!values.password) {
       setError('Password is required.');
       return;
     }
+    setBusy(true);
     setError(null);
     try {
-      await api.login(email, password);
+      await api.login(values.email, values.password);
       markAuthenticated();
       navigate('/onboarding/user');
     } catch (caught) {
       setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <AuthShell
-      eyebrow="AUTHENTICATION / SIGN IN"
-      title="Welcome back."
-      description="Sign in to continue monitoring your feature-flag ecosystem."
-      footer={
-        <>
-          <span>New to FlagDoctor?</span> <Link to="/signup">Create an account</Link>
-        </>
-      }
-    >
-      <form className="auth-form" onSubmit={submit} noValidate>
-        <label htmlFor="login-email">
-          Email
-          <input
-            id="login-email"
-            type="email"
-            value={email}
-            autoComplete="email"
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </label>
-        <PasswordField
-          id="login-password"
-          label="Password"
-          value={password}
-          onChange={setPassword}
-        />
-        {error && (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" className="button button-primary auth-submit">
-          Sign In
-        </button>
-      </form>
-    </AuthShell>
+    <AuthPage
+      mode="signin"
+      error={error}
+      busy={busy}
+      onSubmit={submit}
+      onModeChange={(mode) => navigate(mode === 'signup' ? '/signup' : '/login')}
+    />
   );
 }
 
 export function SignupPage() {
-  const [params] = useSearchParams();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const invitation = params.get('invite');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const { markAuthenticated } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const submit = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    if (!name.trim()) {
-      setError('Name is required.');
+  const submit = async (values: AuthSubmitValues): Promise<void> => {
+    const name = values.name?.trim() ?? '';
+    if (!name) {
+      setError('Username is required.');
       return;
     }
-    if (password.length < 8) {
+    if (values.password.length < 8) {
       setError('Use at least 8 characters for the password.');
       return;
     }
-    if (password !== confirm) {
-      setError('Passwords do not match.');
-      return;
-    }
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (!/^\S+@\S+\.\S+$/.test(values.email)) {
       setError('Enter a valid email address.');
       return;
     }
+    setBusy(true);
     setError(null);
     try {
       // An invitation adds the user to an existing workspace; otherwise signup
       // creates the account and its first workspace.
       if (invitation) {
-        await api.acceptInvitation(invitation, name, password);
+        await api.acceptInvitation(invitation, name, values.password);
       } else {
-        await api.signup(name, email, password);
+        await api.signup(name, values.email, values.password);
       }
       markAuthenticated();
       navigate('/onboarding/user');
     } catch (caught) {
       setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <AuthShell
-      eyebrow="AUTHENTICATION / SIGN UP"
-      title="Build with confidence."
-      description="Create your FlagDoctor account and bring your feature flags under control."
-      footer={
-        <>
-          <span>Already have an account?</span> <Link to="/login">Sign in</Link>
-        </>
-      }
-    >
-      <form className="auth-form" onSubmit={submit} noValidate>
-        <label htmlFor="signup-name">
-          Name
-          <input
-            id="signup-name"
-            value={name}
-            autoComplete="name"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <label htmlFor="signup-email">
-          Email
-          <input
-            id="signup-email"
-            type="email"
-            value={email}
-            autoComplete="email"
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </label>
-        <PasswordField
-          id="signup-password"
-          label="Password"
-          value={password}
-          onChange={setPassword}
-        />
-        <PasswordField
-          id="signup-confirm"
-          label="Confirm password"
-          value={confirm}
-          onChange={setConfirm}
-        />
-        {error && (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" className="button button-primary auth-submit">
-          Create account
-        </button>
-      </form>
-    </AuthShell>
+    <AuthPage
+      mode="signup"
+      error={error}
+      busy={busy}
+      onSubmit={submit}
+      onModeChange={(mode) => navigate(mode === 'signup' ? '/signup' : '/login')}
+    />
   );
 }
