@@ -69,9 +69,11 @@
 .fd-anim-btn__original {
   background: #fff;
   color: #000;
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
   inset: 0;
-  place-content: center;
   position: absolute;
   transition: transform 0.2s cubic-bezier(0.87, 0, 0.13, 1);
 }
@@ -83,6 +85,10 @@
 
 .fd-anim-btn__letters {
   display: inline-flex;
+}
+
+.fd-anim-btn__icon-letter {
+  margin-left: 0.35em;
 }
 
 .fd-anim-btn__letters > span {

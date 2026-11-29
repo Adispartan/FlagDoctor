@@ -37,7 +37,11 @@ export function AnimatedActionButton({
         {Array.from(label).map((character, index) => (
           <span key={`${character}-${index}`}>{character === ' ' ? '\u00a0' : character}</span>
         ))}
-        {icon ? <span key="icon">{icon}</span> : null}
+        {icon ? (
+          <span className="fd-anim-btn__icon-letter" key="icon">
+            {icon}
+          </span>
+        ) : null}
       </span>
     </>
   );
