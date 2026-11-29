@@ -1,0 +1,65 @@
+/* Tailwind 4 entry for shadcn-style components.
+   Utilities are imported without preflight so FlagDoctor's existing design system
+   is not reset. All shadcn tokens are prefixed (--fd-ui-*) to avoid collisions. */
+
+@import 'tailwindcss/utilities';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--fd-ui-background);
+  --color-foreground: var(--fd-ui-foreground);
+  --color-primary: var(--fd-ui-primary);
+  --color-primary-foreground: var(--fd-ui-primary-foreground);
+  --color-secondary: var(--fd-ui-secondary);
+  --color-secondary-foreground: var(--fd-ui-secondary-foreground);
+  --color-destructive: var(--fd-ui-destructive);
+  --color-destructive-foreground: var(--fd-ui-destructive-foreground);
+  --color-accent: var(--fd-ui-accent);
+  --color-accent-foreground: var(--fd-ui-accent-foreground);
+  --color-muted: var(--fd-ui-muted);
+  --color-muted-foreground: var(--fd-ui-muted-foreground);
+  --color-border: var(--fd-ui-border);
+  --color-input: var(--fd-ui-input);
+  --color-ring: var(--fd-ui-ring);
+  --radius: 1rem;
+}
+
+:root {
+  --fd-ui-background: oklch(0.985 0 0);
+  --fd-ui-foreground: oklch(0.145 0 0);
+  --fd-ui-primary: oklch(0.205 0 0);
+  --fd-ui-primary-foreground: oklch(0.985 0 0);
+  --fd-ui-secondary: oklch(0.97 0 0);
+  --fd-ui-secondary-foreground: oklch(0.205 0 0);
+  --fd-ui-destructive: oklch(0.577 0.245 27.325);
+  --fd-ui-destructive-foreground: oklch(0.985 0 0);
+  --fd-ui-accent: oklch(0.89 0 0);
+  --fd-ui-accent-foreground: oklch(0.205 0 0);
+  --fd-ui-muted: oklch(0.97 0 0);
+  --fd-ui-muted-foreground: oklch(0.556 0 0);
+  --fd-ui-border: oklch(0.922 0 0);
+  --fd-ui-input: oklch(0.922 0 0);
+  --fd-ui-ring: oklch(0.708 0 0);
+  --radius: 1rem;
+}
+
+.dark {
+  --fd-ui-background: oklch(0.125 0 0);
+  --fd-ui-foreground: oklch(0.985 0 0);
+  --fd-ui-primary: oklch(0.922 0 0);
+  --fd-ui-primary-foreground: oklch(0.205 0 0);
+  --fd-ui-secondary: oklch(0.269 0 0);
+  --fd-ui-secondary-foreground: oklch(0.985 0 0);
+  --fd-ui-destructive: oklch(0.704 0.191 22.216);
+  --fd-ui-destructive-foreground: oklch(0.985 0 0);
+  --fd-ui-accent: oklch(0.229 0 0);
+  --fd-ui-accent-foreground: oklch(0.985 0 0);
+  --fd-ui-muted: oklch(0.269 0 0);
+  --fd-ui-muted-foreground: oklch(0.708 0 0);
+  --fd-ui-border: oklch(1 0 0 / 10%);
+  --fd-ui-input: oklch(1 0 0 / 15%);
+  --fd-ui-ring: oklch(0.556 0 0);
+  --radius: 1rem;
+}
